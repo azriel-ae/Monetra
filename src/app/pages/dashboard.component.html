@@ -1,0 +1,145 @@
+<div class="page-intro">
+  <div>
+    <h2>{{greeting}}</h2>
+    <p>Ringkasan keuangan Anda untuk {{monthLabel()}}.</p>
+  </div>
+  <button class="btn btn-primary" (click)="ui.openTransaction()"><svg class="ic"><use href="#i-plus"/></svg>Catat Transaksi</button>
+</div>
+
+<div class="hero-grid">
+  <article class="balance-card">
+    <div class="balance-top"><span>Saldo Utama</span><span class="status-pill" style="background:rgba(255,255,255,.14);color:#fff">{{healthLabel()}}</span></div>
+    <div class="balance-value">{{money(finance.mainBalance())}}</div>
+    <div class="balance-foot">
+      <span>Saldo tabungan <b>{{money(finance.savingsBalance())}}</b></span>
+      <span>Pemasukan − pengeluaran − setoran + penarikan</span>
+    </div>
+  </article>
+
+  <article class="panel">
+    <div class="card-head">
+      <h3>Kondisi Bulan Ini</h3>
+      <span class="status-pill" [class]="'status-pill ' + health()">{{healthLabel()}}</span>
+    </div>
+    <div class="health-content">
+      <div class="health-ring" [class]="'health-ring ' + health()" [style.--pct]="totals().spendingRate">
+        <div><b>{{totals().spendingRate | number:'1.0-0'}}%</b><small>rasio</small></div>
+      </div>
+      <div class="health-copy">
+        <b>{{totals().income ? 'Rasio pengeluaran terhadap pemasukan' : 'Belum ada pemasukan tercatat'}}</b>
+        <p>{{totals().income ? 'Pengeluaran bulan ini setara ' + (totals().spendingRate | number:'1.0-0') + '% dari pemasukan.' : 'Catat pemasukan dan pengeluaran untuk melihat ringkasan kondisi keuangan.'}}</p>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="metric-grid">
+  <article class="metric-card income-accent"><span class="metric-label">Pemasukan</span><b class="pos">{{money(totals().income)}}</b><small>{{monthLabel()}}</small></article>
+  <article class="metric-card expense-accent"><span class="metric-label">Pengeluaran</span><b class="neg">{{money(totals().expense)}}</b><small>{{monthLabel()}}</small></article>
+  <article class="metric-card"><span class="metric-label">Saldo Tabungan</span><b>{{money(finance.savingsBalance())}}</b><small>{{goals().length}} target aktif</small></article>
+  <article class="metric-card"><span class="metric-label">Arus Kas</span><b [class.neg]="totals().balance < 0">{{money(totals().balance)}}</b><small>Pemasukan − pengeluaran</small></article>
+</div>
+
+<div class="section-row">
+  <div><h3>Tren Arus Kas</h3><p>Enam bulan terakhir, pemasukan vs pengeluaran</p></div>
+  <div class="month-control">
+    <button (click)="changeMonth(-1)" aria-label="Bulan sebelumnya"><svg class="ic"><use href="#i-chevl"/></svg></button>
+    <b>{{monthLabel()}}</b>
+    <button (click)="changeMonth(1)" aria-label="Bulan berikutnya"><svg class="ic"><use href="#i-chevr"/></svg></button>
+  </div>
+</div>
+<div class="content-grid">
+  <article class="panel">
+    <div class="cash-legend">
+      <span><i class="lg-income"></i>Pemasukan</span>
+      <span><i class="lg-expense"></i>Pengeluaran</span>
+    </div>
+    <div class="trend-chart">
+      <div class="trend-col" *ngFor="let t of trend()" [class.current]="t.month === ui.month()">
+        <div class="trend-bars">
+          <div class="tb income" [style.height.%]="trendIncomeHeight(t)" [title]="'Pemasukan ' + money(t.income)"></div>
+          <div class="tb expense" [style.height.%]="trendExpenseHeight(t)" [title]="'Pengeluaran ' + money(t.expense)"></div>
+        </div>
+        <small>{{trendLabel(t.month)}}</small>
+      </div>
+    </div>
+    <div class="trend-meta">
+      <span>Rentang: {{trendLabel(trend()[0].month)}} – {{trendLabel(trend()[5].month)}}</span>
+      <span>Nilai dalam Rupiah</span>
+    </div>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Insight Keuangan</h3><p>Dihitung dari data transaksi nyata</p></div></div>
+    <div class="insight-list" *ngIf="insights().length; else noInsight">
+      <div class="insight-item" *ngFor="let i of insights()" [class]="'insight-item ' + i.tone">
+        <svg class="ic"><use [attr.href]="i.tone === 'positive' ? '#i-trend-up' : i.tone === 'warning' ? '#i-alert' : '#i-info'"/></svg>
+        <div><b>{{i.title}}</b><p>{{i.detail}}</p></div>
+      </div>
+    </div>
+    <ng-template #noInsight><div class="empty-inline">Belum cukup data untuk insight. Catat beberapa transaksi dulu.</div></ng-template>
+  </article>
+</div>
+
+<div class="content-grid">
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Transaksi Terbaru</h3><p>Aktivitas terakhir</p></div><button class="text-btn" (click)="ui.go('transactions')">Lihat semua</button></div>
+    <div class="transaction-list" *ngIf="recent().length; else noTx">
+      <div class="transaction-row" *ngFor="let tx of recent()" (click)="ui.detailTx.set(tx)">
+        <div class="tx-icon" [class]="tx.type === 'income' ? 'tx-icon in' : 'tx-icon out'"><svg class="ic"><use [attr.href]="tx.type === 'income' ? '#i-down' : '#i-up'"/></svg></div>
+        <div class="tx-detail"><b>{{tx.title}}</b><small>{{tx.category}} · {{tx.date | date:'d MMM y'}}</small></div>
+        <strong [class.pos]="tx.type === 'income'" [class.neg]="tx.type === 'expense'">{{tx.type === 'income' ? '+' : '−'}}{{money(tx.amount)}}</strong>
+      </div>
+    </div>
+    <ng-template #noTx>
+      <div class="empty-state">
+        <b>Belum ada transaksi</b>
+        <p>Tambahkan catatan pemasukan atau pengeluaran pertama Anda.</p>
+        <button class="btn btn-soft" (click)="ui.openTransaction()">Tambah Transaksi</button>
+      </div>
+    </ng-template>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Pengeluaran per Kategori</h3><p>Lima kategori terbesar bulan ini</p></div><button class="text-btn" (click)="ui.go('analytics')">Detail</button></div>
+    <div class="category-list" *ngIf="categoryBreakdown().length; else noCategory">
+      <div class="category-row" *ngFor="let item of categoryBreakdown(); let i = index">
+        <div class="category-dot" [class]="'category-dot c' + i"></div>
+        <div class="category-info"><b>{{item[0]}}<small>{{item[1] / (totals().expense || 1) * 100 | number:'1.0-0'}}% dari total</small></b>
+          <div class="mini-track"><i [style.width.%]="item[1] / (categoryBreakdown()[0][1] || 1) * 100"></i></div>
+        </div>
+        <strong>{{money(item[1])}}</strong>
+      </div>
+    </div>
+    <ng-template #noCategory><div class="empty-inline">Belum ada pengeluaran bulan ini.</div></ng-template>
+  </article>
+</div>
+
+<div class="content-grid">
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Ringkasan Anggaran</h3><p>Utilisasi anggaran {{monthLabel()}}</p></div><button class="text-btn" (click)="ui.go('budget')">Kelola</button></div>
+    <ng-container *ngIf="budgets().length; else noBudget">
+      <div class="budget-list">
+        <div class="budget-item" *ngFor="let b of budgets().slice(0, 4)">
+          <div class="budget-line"><b>{{b.category}}</b><span>{{money(b.used)}} / {{money(b.amount)}}</span></div>
+          <div class="progress-track" [class.warn]="b.percent >= 90 && !b.over"><i [style.width.%]="b.percent" [class.over]="b.over"></i></div>
+          <small [class.neg]="b.over">{{b.over ? 'Melebihi ' + money(b.used - b.amount) : 'Sisa ' + money(b.remaining)}}</small>
+        </div>
+      </div>
+    </ng-container>
+    <ng-template #noBudget><div class="empty-inline">Belum ada anggaran untuk bulan ini.</div></ng-template>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Progres Tabungan</h3><p>Target yang sedang berjalan</p></div><button class="text-btn" (click)="ui.go('savings')">Lihat semua</button></div>
+    <div *ngIf="goals().length; else noGoals" class="goal-mini-list">
+      <div class="goal-mini" *ngFor="let goal of goals().slice(0, 3)">
+        <div class="goal-mini-top"><b>{{goal.title}}</b><span>{{progress(goal) | number:'1.0-0'}}%</span></div>
+        <div class="progress-track"><i [style.width.%]="progress(goal)" [class.done]="goal.completedAt"></i></div>
+        <small>{{money(finance.goalTotal(goal.id))}} dari {{money(goal.target)}}</small>
+      </div>
+    </div>
+    <ng-template #noGoals><div class="empty-inline">Belum ada target tabungan.</div></ng-template>
+    <button class="btn btn-outline full-btn" style="margin-top:16px" (click)="ui.openModal('goal')"><svg class="ic"><use href="#i-plus"/></svg>Buat Target Tabungan</button>
+  </article>
+</div>
