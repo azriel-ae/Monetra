@@ -1,0 +1,38 @@
+<div class="drawer-backdrop" *ngIf="tx as t" (click)="close()">
+  <div class="drawer" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-label="Detail transaksi">
+    <div class="drawer-head">
+      <h2>Detail Transaksi</h2>
+      <button class="close-btn" (click)="close()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body">
+      <div class="detail-amount">
+        <b [class.pos]="t.type === 'income'" [class.neg]="t.type === 'expense'">{{t.type === 'income' ? '+' : '−'}}{{money(t.amount)}}</b>
+        <small>{{t.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}}</small>
+      </div>
+
+      <div class="detail-grid">
+        <div style="grid-column: span 2"><small>Nama</small><b>{{t.title}}</b></div>
+        <div><small>Kategori</small><b>{{t.category}}</b></div>
+        <div><small>Tanggal</small><b>{{t.date | date:'d MMMM y'}}</b></div>
+        <div><small>Dibuat</small><b>{{t.createdAt | date:'d MMM y, HH:mm'}}</b></div>
+        <div><small>Berulang</small><b *ngIf="rule(); else notRecurring">Ya — {{rule()!.frequency === 'daily' ? 'harian' : rule()!.frequency === 'weekly' ? 'mingguan' : 'bulanan'}}</b></div>
+        <ng-template #notRecurring><div><small>Berulang</small><b>Tidak</b></div></ng-template>
+      </div>
+
+      <div *ngIf="t.note">
+        <label class="field-label" style="margin-top:0">Catatan</label>
+        <p class="modal-context" style="margin-top:0;white-space:pre-wrap">{{t.note}}</p>
+      </div>
+
+      <div *ngIf="attachmentUrl()">
+        <label class="field-label" style="margin-top:0">Lampiran</label>
+        <img [src]="attachmentUrl()" alt="Lampiran transaksi" style="max-width:100%;border-radius:12px;border:1px solid var(--border)">
+      </div>
+
+      <div class="drawer-actions">
+        <button class="btn btn-outline" (click)="edit()"><svg class="ic"><use href="#i-edit"/></svg>Edit</button>
+        <button class="btn btn-danger-outline" (click)="remove()"><svg class="ic"><use href="#i-trash"/></svg>Hapus</button>
+      </div>
+    </div>
+  </div>
+</div>
