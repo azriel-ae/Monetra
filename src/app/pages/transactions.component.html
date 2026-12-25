@@ -1,0 +1,74 @@
+<div class="page-intro">
+  <div><h2>Transaksi</h2><p>Cari, filter, dan kelola seluruh catatan pemasukan dan pengeluaran.</p></div>
+  <div class="button-row">
+    <button class="btn btn-outline" (click)="backup.printReport()"><svg class="ic"><use href="#i-print"/></svg>Cetak</button>
+    <button class="btn btn-outline" (click)="backup.exportCsv()"><svg class="ic"><use href="#i-dl"/></svg>CSV</button>
+    <button class="btn btn-primary" (click)="ui.openTransaction()"><svg class="ic"><use href="#i-plus"/></svg>Transaksi Baru</button>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <div class="search-box">
+    <svg class="ic"><use href="#i-search"/></svg>
+    <input class="input" type="search" placeholder="Cari nama, kategori, atau catatan…" [ngModel]="search()" (ngModelChange)="search.set($event)">
+  </div>
+  <select class="input" [ngModel]="typeFilter()" (ngModelChange)="typeFilter.set($event)" aria-label="Filter jenis">
+    <option value="all">Semua jenis</option>
+    <option value="income">Pemasukan</option>
+    <option value="expense">Pengeluaran</option>
+  </select>
+  <select class="input" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" aria-label="Filter kategori">
+    <option value="all">Semua kategori</option>
+    <option *ngFor="let c of categories" [value]="c">{{c}}</option>
+  </select>
+  <input class="input" type="date" [ngModel]="from()" (ngModelChange)="from.set($event)" aria-label="Dari tanggal" title="Dari tanggal">
+  <input class="input" type="date" [ngModel]="to()" (ngModelChange)="to.set($event)" aria-label="Sampai tanggal" title="Sampai tanggal">
+  <select class="input" [ngModel]="sortKey()" (ngModelChange)="sortKey.set($event)" aria-label="Urutkan">
+    <option value="date-desc">Terbaru</option>
+    <option value="date-asc">Terlama</option>
+    <option value="amount-desc">Nominal tertinggi</option>
+    <option value="amount-asc">Nominal terendah</option>
+  </select>
+  <button class="btn btn-ghost" *ngIf="hasActiveFilter()" (click)="resetFilters()"><svg class="ic"><use href="#i-x"/></svg>Reset</button>
+</div>
+
+<div class="metric-strip">
+  <div><small>Pemasukan (hasil filter)</small><b class="pos">{{money(filteredIncome())}}</b></div>
+  <div><small>Pengeluaran (hasil filter)</small><b class="neg">{{money(filteredExpense())}}</b></div>
+  <div><small>Jumlah transaksi</small><b>{{filtered().length}}</b></div>
+</div>
+
+<article class="panel table-panel">
+  <div class="table-wrap" *ngIf="filtered().length; else noTxAll">
+    <table>
+      <thead><tr><th>Transaksi</th><th>Kategori</th><th>Tanggal</th><th style="text-align:right">Nominal</th><th></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let tx of filtered()" (click)="ui.detailTx.set(tx)">
+          <td>
+            <div class="table-title">
+              <span class="tx-icon small" [class]="tx.type === 'income' ? 'tx-icon small in' : 'tx-icon small out'"><svg class="ic"><use [attr.href]="tx.type === 'income' ? '#i-down' : '#i-up'"/></svg></span>
+              <div><b>{{tx.title}}</b><small>{{tx.type === 'income' ? 'Pemasukan' : 'Pengeluaran'}}{{ tx.note ? ' · ada catatan' : '' }}</small></div>
+            </div>
+          </td>
+          <td>{{tx.category}}</td>
+          <td>{{tx.date | date:'d MMM y'}}</td>
+          <td style="text-align:right"><b [class.pos]="tx.type === 'income'" [class.neg]="tx.type === 'expense'">{{tx.type === 'income' ? '+' : '−'}}{{money(tx.amount)}}</b></td>
+          <td (click)="$event.stopPropagation()">
+            <div class="row-actions">
+              <button (click)="ui.openTransaction(tx.type, tx)" title="Edit"><svg class="ic"><use href="#i-edit"/></svg></button>
+              <button class="danger" (click)="removeTransaction(tx)" title="Hapus"><svg class="ic"><use href="#i-trash"/></svg></button>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <ng-template #noTxAll>
+    <div class="empty-state">
+      <b *ngIf="hasActiveFilter(); else emptyMonth">Tidak ada transaksi yang cocok</b>
+      <ng-template #emptyMonth><b>Belum ada transaksi</b></ng-template>
+      <p>{{hasActiveFilter() ? 'Ubah kata kunci atau rentang tanggal, atau reset filter.' : 'Catat pemasukan dan pengeluaran pertama Anda.'}}</p>
+      <button class="btn btn-primary" (click)="ui.openTransaction()">Catat Transaksi</button>
+    </div>
+  </ng-template>
+</article>
