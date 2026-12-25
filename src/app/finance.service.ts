@@ -1,28 +1,11 @@
 import { Injectable, signal } from '@angular/core';
 import { DatabaseService } from './database.service';
-import { Budget, SavingsEntry, SavingsGoal, SavingsPlan, Transaction } from './models';
-
-const MS_PER_DAY = 86_400_000;
-
-function ymd(date: Date): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-function parseYmd(value: string): Date {
-  const [y, m, d] = value.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d));
-}
-function ymdUtc(date: Date): string {
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(date.getUTCDate()).padStart(2, '0')}`;
-}
-/** Adds n calendar months, clamping the day-of-month to the target month length (e.g. 31 Aug + 1 month = 30 Sep). */
-function addMonthsYmd(value: string, n: number): string {
-  const d = parseYmd(value);
-  const day = d.getUTCDate();
-  const target = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1));
-  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
-  target.setUTCDate(Math.min(day, lastDay));
-  return ymdUtc(target);
-}
+import {
+  advanceNextDate, buildInsights, budgetStatuses, categoryBreakdown, computeMainBalance,
+  computeSavingsBalance, dueDates, estimateCompletion, goalTotal, healthIndicators, lastNMonths,
+  monthKey, monthlyTotals, savingsPlanFor, trendSeries, ymd,
+} from './finance-math';
+import { Budget, RecurringRule, SavingsEntry, SavingsGoal, SavingsPlan, Transaction } from './models';
 
 @Injectable({ providedIn: 'root' })
 export class FinanceService {
@@ -30,20 +13,26 @@ export class FinanceService {
   goals = signal<SavingsGoal[]>([]);
   entries = signal<SavingsEntry[]>([]);
   budgets = signal<Budget[]>([]);
+  recurring = signal<RecurringRule[]>([]);
   loading = signal(true);
+
   constructor(public store: DatabaseService) {}
 
   async refresh(): Promise<void> {
     await this.store.initialize();
-    const [tx, goals, entries, budgets] = await Promise.all([
+    const [tx, goals, entries, budgets, recurring] = await Promise.all([
       this.store.db.transactions.orderBy('date').reverse().toArray(),
       this.store.db.goals.toArray(),
       this.store.db.entries.orderBy('date').reverse().toArray(),
       this.store.db.budgets.toArray(),
+      this.store.db.recurring.toArray(),
     ]);
-    this.transactions.set(tx); this.goals.set(goals); this.entries.set(entries); this.budgets.set(budgets);
+    this.transactions.set(tx); this.goals.set(goals); this.entries.set(entries);
+    this.budgets.set(budgets); this.recurring.set(recurring);
     this.loading.set(false);
   }
+
+  /* ------------------------------------------------------- transactions */
 
   async addTransaction(input: Omit<Transaction, 'id' | 'createdAt'>): Promise<void> {
     await this.store.db.transactions.add({ ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() });
@@ -51,10 +40,15 @@ export class FinanceService {
   }
   async updateTransaction(tx: Transaction): Promise<void> { await this.store.db.transactions.put(tx); await this.refresh(); }
   async deleteTransaction(id: string): Promise<void> { await this.store.db.transactions.delete(id); await this.refresh(); }
+
+  /* ------------------------------------------------------- savings goals */
+
   async addGoal(input: Omit<SavingsGoal, 'id' | 'createdAt'>): Promise<void> {
     await this.store.db.goals.add({ ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() });
     await this.refresh();
   }
+
+  async updateGoal(goal: SavingsGoal): Promise<void> { await this.store.db.goals.put(goal); await this.refresh(); }
 
   /**
    * Deposits and withdrawals always move money between the main balance and
@@ -70,15 +64,10 @@ export class FinanceService {
       const next = current + (input.type === 'deposit' ? input.amount : -input.amount);
       if (next < 0) throw new Error('Saldo tabungan tidak mencukupi.');
       if (input.type === 'deposit') {
-        const [income, expense, depositRows] = await Promise.all([
-          this.store.db.transactions.where('type').equals('income').toArray(),
-          this.store.db.transactions.where('type').equals('expense').toArray(),
-          this.store.db.entries.toArray(),
-        ]);
-        const mainBalance = income.reduce((sum, row) => sum + row.amount, 0)
-          - expense.reduce((sum, row) => sum + row.amount, 0)
-          - depositRows.filter(row => row.type === 'deposit').reduce((sum, row) => sum + row.amount, 0)
-          + depositRows.filter(row => row.type === 'withdrawal').reduce((sum, row) => sum + row.amount, 0);
+        const mainBalance = computeMainBalance(
+          await this.store.db.transactions.toArray(),
+          await this.store.db.entries.toArray(),
+        );
         if (input.amount > mainBalance) throw new Error('Saldo utama tidak mencukupi untuk setoran ini.');
       }
       await this.store.db.entries.add({ ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() });
@@ -90,82 +79,119 @@ export class FinanceService {
     await this.refresh();
   }
 
-  async goalBalance(goalId: string): Promise<number> {
-    const rows = await this.store.db.entries.where('goalId').equals(goalId).toArray();
-    return rows.reduce((s, e) => s + (e.type === 'deposit' ? e.amount : -e.amount), 0);
+  async archiveGoal(goalId: string): Promise<void> {
+    await this.store.db.goals.update(goalId, { archived: true });
+    await this.refresh();
   }
-  goalTotal(goalId: string): number {
-    return this.entries().filter(e => e.goalId === goalId).reduce((s, e) => s + (e.type === 'deposit' ? e.amount : -e.amount), 0);
+  async restoreGoal(goalId: string): Promise<void> {
+    await this.store.db.goals.update(goalId, { archived: false });
+    await this.refresh();
   }
+
+  /* ---------------------------------------------------------- budgets */
+
   async setBudget(category: string, amount: number, month: string): Promise<void> {
     const old = await this.store.db.budgets.where({ category, month }).first();
     await this.store.db.budgets.put({ id: old?.id || crypto.randomUUID(), category, amount, month });
     await this.refresh();
   }
-
-  monthKey(date = new Date()): string { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`; }
-  monthlyTransactions(month = this.monthKey()): Transaction[] { return this.transactions().filter(t => t.date.startsWith(month)); }
-
-  totals(month = this.monthKey()): { income: number; expense: number; balance: number; savings: number; spendingRate: number } {
-    const tx = this.monthlyTransactions(month);
-    const income = tx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    const expense = tx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const savings = this.entries().filter(e => e.date.startsWith(month) && e.type === 'deposit').reduce((s, e) => s + e.amount, 0);
-    return { income, expense, balance: income - expense, savings, spendingRate: income ? expense / income * 100 : expense ? 100 : 0 };
+  async deleteBudget(budget: Budget): Promise<void> {
+    if (budget.id) await this.store.db.budgets.delete(budget.id);
+    await this.refresh();
   }
 
-  mainBalance(): number {
-    const income = this.transactions().filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    const expense = this.transactions().filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const deposits = this.entries().filter(e => e.type === 'deposit').reduce((s, e) => s + e.amount, 0);
-    const withdrawals = this.entries().filter(e => e.type === 'withdrawal').reduce((s, e) => s + e.amount, 0);
-    return income - expense - deposits + withdrawals;
+  /* --------------------------------------------------- recurring rules */
+
+  async addRecurring(input: Omit<RecurringRule, 'id' | 'createdAt'>): Promise<void> {
+    await this.store.db.recurring.add({ ...input, id: crypto.randomUUID(), createdAt: new Date().toISOString() });
+    await this.refresh();
   }
-  savingsBalance(): number { return this.entries().reduce((s, e) => s + (e.type === 'deposit' ? e.amount : -e.amount), 0); }
+
+  async updateRecurring(rule: RecurringRule): Promise<void> { await this.store.db.recurring.put(rule); await this.refresh(); }
+
+  async deleteRecurring(id: string): Promise<void> { await this.store.db.recurring.delete(id); await this.refresh(); }
+
+  /**
+   * Materialises every active recurring rule that is due, up to and including
+   * today. Runs when the app opens — a web app cannot post transactions while
+   * it is closed, so this catches up transparently on the next open. Duplicate
+   * prevention: each generated transaction carries `recurringId` + date, and
+   * already-materialised dates are skipped.
+   * Returns the rules that produced new transactions (for notifications).
+   */
+  async materialiseRecurring(today = ymd(new Date())): Promise<RecurringRule[]> {
+    const applied: RecurringRule[] = [];
+    const rules = this.recurring().filter(r => r.active);
+    for (const rule of rules) {
+      if (rule.endDate && rule.nextDate > rule.endDate) continue;
+      const dates = dueDates(rule, today);
+      if (!dates.length) continue;
+      // Duplicate prevention: skip dates that already have a generated transaction.
+      const existing = await this.store.db.transactions.where('recurringId').equals(rule.id).toArray();
+      const taken = new Set(existing.map(t => t.date));
+      let created = 0;
+      for (const date of dates) {
+        if (taken.has(date)) continue;
+        await this.store.db.transactions.add({
+          id: crypto.randomUUID(),
+          type: rule.type,
+          title: rule.title,
+          amount: rule.amount,
+          category: rule.category,
+          date,
+          note: rule.note || `Otomatis dari transaksi berulang "${rule.title}"`,
+          recurringId: rule.id,
+          createdAt: new Date().toISOString(),
+        });
+        created++;
+      }
+      const advanced = advanceNextDate(rule, today);
+      if (advanced > rule.nextDate || created > 0) {
+        await this.store.db.recurring.update(rule.id, { nextDate: advanced });
+      }
+      if (created > 0) applied.push(rule);
+    }
+    if (applied.length) await this.refresh();
+    return applied;
+  }
+
+  /* ------------------------------------------------------ computed views */
+
+  mainBalance(): number { return computeMainBalance(this.transactions(), this.entries()); }
+  savingsBalance(): number { return computeSavingsBalance(this.entries()); }
+  monthKey(date = new Date()): string { return monthKey(date); }
+
+  totalsFor(month: string) { return monthlyTotals(month, this.transactions(), this.entries()); }
+
+  budgetStatusesFor(month: string) { return budgetStatuses(this.budgets(), this.transactions(), month); }
+
+  breakdownFor(month: string, type: 'income' | 'expense' = 'expense') {
+    return categoryBreakdown(this.transactions(), month, type);
+  }
+
+  trendFor(month: string, months = 6) {
+    return trendSeries(lastNMonths(month, months), this.transactions(), this.entries());
+  }
+
+  healthFor(month: string) { return healthIndicators(month, this.transactions(), this.entries(), this.savingsBalance()); }
+
+  insightsFor(today = ymd(new Date())) {
+    return buildInsights(this.transactions(), this.entries(), this.goals(), this.budgets(), today);
+  }
+
+  goalTotal(goalId: string): number { return goalTotal(goalId, this.entries()); }
+
+  planFor(goal: SavingsGoal, today = ymd(new Date())): SavingsPlan | null {
+    return savingsPlanFor(goal, this.goalTotal(goal.id), today);
+  }
+
+  estimateFor(goal: SavingsGoal, today = ymd(new Date())) {
+    return estimateCompletion(goal, this.entries(), today);
+  }
 
   /** `Rp6.000.000` — always grouped, no decimals. */
   format(value: number): string {
     const rounded = Math.round(value || 0);
     return (rounded < 0 ? '-Rp' : 'Rp') + Math.abs(rounded).toLocaleString('id-ID');
-  }
-
-  /** Savings plan from real calendar dates. Returns null for goals without a duration plan. */
-  planFor(goal: SavingsGoal, today = ymd(new Date())): SavingsPlan | null {
-    if (!goal.targetDate || !goal.durationValue || goal.durationValue <= 0) return null;
-    const start = goal.startDate || goal.createdAt.slice(0, 10);
-    const end = goal.targetDate;
-    const totalDays = Math.max(1, Math.round((parseYmd(end).getTime() - parseYmd(start).getTime()) / MS_PER_DAY));
-    const saved = this.goalTotal(goal.id);
-    const remaining = Math.max(0, goal.target - saved);
-    const elapsed = Math.round((parseYmd(today).getTime() - parseYmd(start).getTime()) / MS_PER_DAY);
-    const elapsedDays = Math.min(Math.max(elapsed, 0), totalDays);
-    const expectedByNow = Math.min(goal.target, Math.ceil(goal.target * elapsedDays / totalDays));
-    let status: SavingsPlan['status'];
-    if (saved >= goal.target) status = 'completed';
-    else if (elapsedDays === 0) status = 'not-started';
-    else if (saved >= expectedByNow) status = 'on-track';
-    else if (saved >= expectedByNow * 0.85) status = 'slightly-behind';
-    else status = 'behind';
-    return {
-      startDate: start, targetDate: end, totalDays, elapsedDays,
-      perDay: Math.ceil(goal.target / totalDays),
-      perWeek: Math.ceil(goal.target / (totalDays / 7)),
-      perMonth: Math.ceil(goal.target / this.monthsBetweenYmd(start, end)),
-      saved, remaining, progress: goal.target ? Math.min(100, saved / goal.target * 100) : 0,
-      expectedByNow, status,
-    };
-  }
-
-  /** Whole calendar months between two YMD dates (min 1). */
-  monthsBetweenYmd(start: string, end: string): number {
-    const s = parseYmd(start); const e = parseYmd(end);
-    let months = (e.getUTCFullYear() - s.getFullYear()) * 12 + (e.getUTCMonth() - s.getUTCMonth());
-    if (e.getUTCDate() < s.getUTCDate()) months -= 1;
-    return Math.max(1, months);
-  }
-
-  /** Target date for the goal form: start date plus duration in months/years. */
-  targetDateFor(start: string, value: number, unit: 'months' | 'years'): string {
-    return addMonthsYmd(start, unit === 'years' ? value * 12 : value);
   }
 }
