@@ -1,0 +1,22 @@
+/* Monetra self-hosted fonts (offline-first: precached by the service worker).
+   Both families are variable fonts — a single file per family covers the
+   whole weight range used by the design system:
+   - Fraunces: display serif (headings, hero numbers) — weight 500-600, optical sizing on.
+   - Inter: UI sans — weight 400-700.
+   Source: Google Fonts (OFL license), latin subset. */
+
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(/fonts/fraunces-var.woff2) format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(/fonts/inter-var.woff2) format('woff2');
+}
