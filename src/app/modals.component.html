@@ -1,0 +1,192 @@
+<!-- Transaction modal -->
+<div class="modal-backdrop" *ngIf="ui.modal() === 'transaction'" (click)="close()">
+  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>{{editingTx ? 'Edit Transaksi' : 'Tambah Transaksi'}}</h2>
+      <button class="close-btn" (click)="close()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="type-switch">
+      <button type="button" [class.selected]="txType === 'expense'" (click)="switchTxType('expense')">Pengeluaran</button>
+      <button type="button" [class.selected]="txType === 'income'" (click)="switchTxType('income')">Pemasukan</button>
+    </div>
+    <label class="field-label">Nama transaksi</label>
+    <input class="input" [(ngModel)]="txTitle" placeholder="Contoh: Makan siang">
+    <label class="field-label">Nominal (Rupiah)</label>
+    <input class="input" type="number" min="1" step="1" [(ngModel)]="txAmount" placeholder="0">
+    <label class="field-label">Kategori</label>
+    <select class="input" [(ngModel)]="txCategory"><option *ngFor="let c of categories" [value]="c">{{c}}</option></select>
+    <label class="field-label">Tanggal</label>
+    <input class="input" type="date" [(ngModel)]="txDate">
+    <label class="field-label">Catatan (opsional)</label>
+    <textarea class="input" [(ngModel)]="txNote" rows="2" placeholder="Tambahkan catatan"></textarea>
+    <label class="field-label">Foto bukti (opsional)</label>
+    <input type="file" accept="image/*" (change)="fileChanged($event, 'tx')">
+    <button class="btn btn-primary full-btn" (click)="saveTransaction()">Simpan Transaksi</button>
+  </div>
+</div>
+
+<!-- Goal modal -->
+<div class="modal-backdrop" *ngIf="ui.modal() === 'goal'" (click)="close()">
+  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>Target Tabungan Baru</h2>
+      <button class="close-btn" (click)="close()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <label class="field-label">Nama target</label>
+    <input class="input" [(ngModel)]="goalTitle" placeholder="Contoh: Laptop baru">
+    <label class="field-label">Harga target (Rupiah)</label>
+    <input class="input" type="number" min="1" step="1000" [(ngModel)]="goalTarget" placeholder="6000000">
+    <div class="field-duo">
+      <div>
+        <label class="field-label">Durasi</label>
+        <input class="input" type="number" min="1" step="1" [(ngModel)]="goalDurationValue" placeholder="6">
+      </div>
+      <div>
+        <label class="field-label">Satuan</label>
+        <select class="input" [(ngModel)]="goalDurationUnit">
+          <option value="months">Bulan</option>
+          <option value="years">Tahun</option>
+        </select>
+      </div>
+    </div>
+    <label class="field-label">Tanggal mulai</label>
+    <input class="input" type="date" [(ngModel)]="goalStartDate">
+    <label class="field-label">Foto target (opsional)</label>
+    <input type="file" accept="image/*" (change)="fileChanged($event, 'goal')">
+    <label class="field-label">Catatan (opsional)</label>
+    <textarea class="input" [(ngModel)]="goalNote" rows="2" placeholder="Tambahkan catatan"></textarea>
+    <div class="plan-preview" *ngIf="goalPreview() as pv">
+      <div class="plan-preview-main">
+        <small style="color:var(--muted)">Kebutuhan menabung</small>
+        <b>{{money(pv.perDay)}} <span>/ hari</span></b>
+      </div>
+      <div class="plan-preview-grid">
+        <div><small>Per minggu</small><b>{{money(pv.perWeek)}}</b></div>
+        <div><small>Per bulan</small><b>{{money(pv.perMonth)}}</b></div>
+        <div><small>Tanggal target</small><b>{{pv.targetDate | date:'d MMM y'}}</b></div>
+        <div><small>Jumlah hari</small><b>{{pv.totalDays}} hari</b></div>
+      </div>
+    </div>
+    <button class="btn btn-primary full-btn" (click)="saveGoal()">Buat Target</button>
+  </div>
+</div>
+
+<!-- Deposit / withdrawal modal -->
+<div class="modal-backdrop" *ngIf="ui.modal() === 'deposit'" (click)="close()">
+  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>{{ui.depositMode() === 'deposit' ? 'Setor Tabungan' : 'Tarik Tabungan'}}</h2>
+      <button class="close-btn" (click)="close()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="type-switch" style="margin-bottom:2px">
+      <button type="button" [class.selected]="ui.depositMode() === 'deposit'" (click)="ui.depositMode.set('deposit')">Setoran</button>
+      <button type="button" [class.selected]="ui.depositMode() === 'withdraw'" (click)="ui.depositMode.set('withdraw')">Penarikan</button>
+    </div>
+    <p class="modal-context" *ngIf="selectedGoal() as g">{{g.title}} · Saldo tabungan {{money(finance.goalTotal(g.id))}} dari {{money(g.target)}}</p>
+    <div class="plan-hint-inline" *ngIf="ui.depositMode() === 'deposit' && selectedGoal() as g">
+      <ng-container *ngIf="finance.planFor(g) as p"><span *ngIf="!g.completedAt">Panduan rencana: {{money(p.perDay)}} per hari · sisa {{money(p.remaining)}}</span></ng-container>
+      <span *ngIf="!finance.planFor(g)">Nominal bebas, sesuai kemampuan.</span>
+    </div>
+    <label class="field-label">Nominal (Rupiah)</label>
+    <input class="input" type="number" min="1" step="1000" [(ngModel)]="depositAmount" placeholder="0">
+    <label class="field-label">Tanggal</label>
+    <input class="input" type="date" [(ngModel)]="depositDate">
+    <label class="field-label">Catatan (opsional)</label>
+    <textarea class="input" [(ngModel)]="depositNote" rows="2" placeholder="Tambahkan catatan"></textarea>
+    <label class="field-label">Foto bukti (opsional)</label>
+    <input type="file" accept="image/*" (change)="fileChanged($event, 'deposit')">
+    <button class="btn btn-primary full-btn" (click)="saveDeposit()">{{ui.depositMode() === 'deposit' ? 'Simpan Setoran' : 'Simpan Penarikan'}}</button>
+  </div>
+</div>
+
+<!-- Budget modal -->
+<div class="modal-backdrop" *ngIf="ui.modal() === 'budget'" (click)="close()">
+  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>{{editingBudget ? 'Ubah Anggaran' : 'Atur Anggaran'}}</h2>
+      <button class="close-btn" (click)="close()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <label class="field-label">Kategori</label>
+    <select class="input" [(ngModel)]="budgetCategory" [disabled]="editingBudget">
+      <option *ngFor="let c of categories.slice(0, 9)" [value]="c">{{c}}</option>
+    </select>
+    <p class="modal-context" *ngIf="budgetForCurrentCategory() as b">Anggaran saat ini: {{money(b.amount)}} · terpakai {{money(finance.budgetStatusesFor(ui.month()).find(s => s.category === b.category)?.used || 0)}}</p>
+    <label class="field-label">Batas anggaran (Rupiah)</label>
+    <input class="input" type="number" min="1" step="1000" [(ngModel)]="budgetAmount" placeholder="0">
+    <button class="btn btn-primary full-btn" (click)="saveBudget()">Simpan Anggaran</button>
+  </div>
+</div>
+
+<!-- Recurring rule modal -->
+<div class="modal-backdrop" *ngIf="ui.modal() === 'recurring'" (click)="close()">
+  <div class="modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true">
+    <div class="modal-head">
+      <h2>{{editingRule ? 'Ubah Aturan Berulang' : 'Aturan Berulang Baru'}}</h2>
+      <button class="close-btn" (click)="close()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="type-switch">
+      <button type="button" [class.selected]="ruleType === 'expense'" (click)="ruleType = 'expense'">Pengeluaran</button>
+      <button type="button" [class.selected]="ruleType === 'income'" (click)="ruleType = 'income'">Pemasukan</button>
+    </div>
+    <label class="field-label">Nama</label>
+    <input class="input" [(ngModel)]="ruleTitle" placeholder="Contoh: Gaji bulanan">
+    <label class="field-label">Nominal (Rupiah)</label>
+    <input class="input" type="number" min="1" step="1" [(ngModel)]="ruleAmount" placeholder="0">
+    <label class="field-label">Kategori</label>
+    <select class="input" [(ngModel)]="ruleCategory"><option *ngFor="let c of categories" [value]="c">{{c}}</option></select>
+    <label class="field-label">Frekuensi</label>
+    <select class="input" [(ngModel)]="ruleFrequency">
+      <option value="daily">Harian</option>
+      <option value="weekly">Mingguan</option>
+      <option value="monthly">Bulanan</option>
+    </select>
+    <div class="field-duo">
+      <div>
+        <label class="field-label">Mulai</label>
+        <input class="input" type="date" [(ngModel)]="ruleStartDate">
+      </div>
+      <div>
+        <label class="field-label">Selesai (opsional)</label>
+        <input class="input" type="date" [(ngModel)]="ruleEndDate">
+      </div>
+    </div>
+    <label class="field-label">Catatan (opsional)</label>
+    <textarea class="input" [(ngModel)]="ruleNote" rows="2" placeholder="Tambahkan catatan"></textarea>
+    <div class="plan-hint-inline">
+      <span>Transaksi dicatat otomatis saat aplikasi dibuka pada tanggal jatuh tempo. {{editingRule ? 'Tanggal berikutnya: ' + (editingRule.nextDate | date:'d MMM y') : ''}}</span>
+    </div>
+    <button class="btn btn-primary full-btn" (click)="saveRule()">{{editingRule ? 'Simpan Perubahan' : 'Buat Aturan'}}</button>
+  </div>
+</div>
+
+<!-- Restore mode modal -->
+<div class="modal-backdrop" *ngIf="ui.modal() === 'restore-mode' && pendingRestore() as pending">
+  <div class="modal" role="dialog" aria-modal="true" style="max-width:480px">
+    <div class="modal-head">
+      <h2>Restore Backup</h2>
+      <button class="close-btn" (click)="backup.cancelRestore()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <p class="modal-context" style="margin-top:0">
+      File valid — dibuat {{pending.createdAt ? (pending.createdAt | date:'d MMM y, HH:mm') : '—'}}.
+      Berisi {{pending.counts['transactions'] || 0}} transaksi, {{pending.counts['goals'] || 0}} target,
+      {{pending.counts['budgets'] || 0}} anggaran{{pending.counts['recurring'] ? ', ' + pending.counts['recurring'] + ' aturan berulang' : ''}}.
+    </p>
+    <label class="field-label" style="margin-top:6px">Pilih cara penggabungan</label>
+    <div class="restore-options">
+      <button class="restore-option" (click)="backup.doRestore('merge')">
+        <svg class="ic"><use href="#i-copy"/></svg>
+        <span>
+          <b>Gabungkan</b>
+          <small>Data backup ditambahkan ke data yang ada. ID yang sama akan ditimpa, data lain tetap.</small>
+        </span>
+      </button>
+      <button class="restore-option danger" (click)="backup.doRestore('replace')">
+        <svg class="ic"><use href="#i-trash"/></svg>
+        <span>
+          <b>Ganti seluruh data</b>
+          <small>Semua data saat ini dihapus lalu diganti isi backup. Backup data saat ini dibuat otomatis dulu.</small>
+        </span>
+      </button>
+    </div>
+  </div>
+</div>
