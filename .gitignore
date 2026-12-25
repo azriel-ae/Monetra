@@ -5,3 +5,14 @@ dist/
 .env
 .env.local
 *.log
+.DS_Store
+
+# Aset biner (ikon PNG, font woff2) di-generate dari scripts/assets/*.b64
+# oleh prebuild hook (npm run build / npm start) — jangan di-commit.
+public/favicon-32.png
+public/icons/*.png
+public/fonts/*.woff2
+
+# Project Android Capacitor dibangun ulang dari sumber
+# (lihat docs/ANDROID-BUILD.md) — tidak di-commit.
+android/
