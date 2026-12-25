@@ -1,0 +1,135 @@
+<div class="page-intro">
+  <div><h2>Tabungan</h2><p>Sisihkan dana dari saldo utama untuk setiap target yang Anda tentukan.</p></div>
+  <button class="btn btn-primary" (click)="ui.openModal('goal')"><svg class="ic"><use href="#i-plus"/></svg>Target Baru</button>
+</div>
+
+<div class="savings-summary">
+  <div><span>Total Tabungan</span><b>{{money(finance.savingsBalance())}}</b><small>Seluruh target aktif dan arsip</small></div>
+  <div><span>Target Aktif</span><b>{{goals().length}}</b><small>Sedang berjalan</small></div>
+  <div><span>Alokasi Bulan Ini</span><b>{{money(monthSavings())}}</b><small>Setoran dikurangi penarikan</small></div>
+</div>
+
+<div class="goal-grid" *ngIf="goals().length; else noGoalCards">
+  <article class="goal-card" *ngFor="let goal of goals()">
+    <div class="goal-image">
+      <img *ngIf="imageFor(goal.id)" [src]="imageFor(goal.id)" alt="Foto target tabungan">
+      <svg class="ic goal-placeholder" *ngIf="!imageFor(goal.id)"><use href="#i-target"/></svg>
+      <small>{{goal.targetDate ? 'Target ' + (goal.targetDate | date:'d MMM y') : 'Tanpa tanggal target'}}</small>
+    </div>
+    <div class="goal-body">
+      <div class="goal-title-row">
+        <h3>{{goal.title}}</h3>
+        <span class="status-pill" *ngIf="plan(goal) as p" [class]="'status-pill ' + planStatus(p).cls">{{planStatus(p).label}}</span>
+        <span class="goal-percent" *ngIf="!plan(goal)">{{progress(goal) | number:'1.0-0'}}%</span>
+      </div>
+      <div class="progress-track large"><i [style.width.%]="progress(goal)" [class.done]="goal.completedAt"></i></div>
+      <div class="goal-amounts">
+        <div><small>Terkumpul</small><b>{{money(finance.goalTotal(goal.id))}}</b></div>
+        <div><small>Target</small><b>{{money(goal.target)}}</b></div>
+        <div><small>Sisa</small><b>{{money(goal.target - finance.goalTotal(goal.id))}}</b></div>
+      </div>
+
+      <div class="plan-box" *ngIf="plan(goal) as p">
+        <div class="plan-main">
+          <small>Kebutuhan menabung</small>
+          <b *ngIf="!goal.completedAt">{{money(p.perDay)}} <span>/ hari</span></b>
+          <b *ngIf="goal.completedAt">Tercapai {{goal.completedAt | date:'d MMM y'}}</b>
+        </div>
+        <div class="plan-grid" *ngIf="!goal.completedAt">
+          <div><small>Per minggu</small><b>{{money(p.perWeek)}}</b></div>
+          <div><small>Per bulan</small><b>{{money(p.perMonth)}}</b></div>
+          <div><small>Hari berjalan</small><b>{{p.elapsedDays}} / {{p.totalDays}}</b></div>
+          <div><small>Target tanggal</small><b>{{p.targetDate | date:'d MMM y'}}</b></div>
+        </div>
+        <div class="plan-grid" *ngIf="goal.completedAt">
+          <div><small>Total aktivitas</small><b>{{entryCount(goal.id)}} catatan</b></div>
+        </div>
+        <small class="plan-hint" *ngIf="!goal.completedAt">Setoran bebas nominal; angka di atas hanya panduan agar target tercapai tepat waktu.</small>
+      </div>
+
+      <div class="goal-estimate" *ngIf="estimate(goal) as est">
+        <svg class="ic" style="width:13px;height:13px"><use href="#i-clock"/></svg>
+        <span>Dengan ritme {{money(est.weeklyRate)}}/minggu, target tercapai sekitar {{est.estimatedDate | date:'MMMM y'}} ({{est.weeksRemaining}} minggu lagi).</span>
+      </div>
+      <div class="goal-estimate" *ngIf="!estimate(goal) && !goal.completedAt">
+        <svg class="ic" style="width:13px;height:13px"><use href="#i-clock"/></svg>
+        <span>Estimasi muncul setelah setoran pertama tercatat.</span>
+      </div>
+
+      <div class="goal-actions">
+        <button class="btn btn-primary" (click)="ui.openDeposit(goal, 'deposit')" [disabled]="goal.completedAt"><svg class="ic"><use href="#i-plus"/></svg>Setor</button>
+        <button class="btn btn-outline" (click)="ui.openDeposit(goal, 'withdraw')">Tarik</button>
+        <button class="btn btn-ghost" (click)="openHistory(goal)">Riwayat</button>
+        <button class="btn btn-ghost" *ngIf="goal.completedAt" (click)="archiveGoal(goal)">Arsipkan</button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<ng-template #noGoalCards>
+  <div class="empty-state panel">
+    <b>Belum ada target tabungan</b>
+    <p>Tentukan target, harga, dan durasinya — Monetra menghitung kebutuhan menabung per hari, minggu, dan bulan, serta estimasi tanggal tercapai.</p>
+    <button class="btn btn-primary" (click)="ui.openModal('goal')">Buat Target Pertama</button>
+  </div>
+</ng-template>
+
+<div class="section-row" *ngIf="completed().length">
+  <div><h3>Target Tersimpan</h3><p>Arsip target yang sudah tercapai</p></div>
+</div>
+<div class="goal-grid" *ngIf="completed().length" style="margin-top:12px">
+  <article class="goal-card" *ngFor="let goal of completed()">
+    <div class="goal-body">
+      <div class="goal-title-row">
+        <h3>{{goal.title}}</h3>
+        <span class="status-pill done"><svg class="ic" style="width:12px;height:12px"><use href="#i-check-c"/></svg>Tercapai {{goal.completedAt | date:'d MMM y'}}</span>
+      </div>
+      <div class="goal-amounts">
+        <div><small>Terkumpul</small><b>{{money(finance.goalTotal(goal.id))}}</b></div>
+        <div><small>Target</small><b>{{money(goal.target)}}</b></div>
+        <div><small>Catatan</small><b>{{entryCount(goal.id)}}</b></div>
+      </div>
+      <div class="goal-actions">
+        <button class="btn btn-outline" (click)="openHistory(goal)">Riwayat</button>
+        <button class="btn btn-ghost" (click)="restoreGoal(goal)">Aktifkan lagi</button>
+      </div>
+    </div>
+  </article>
+</div>
+
+<div class="info-note">
+  <svg class="ic"><use href="#i-info"/></svg>
+  <span>Setoran merupakan transfer dari saldo utama ke saldo tabungan, bukan pengeluaran — dan penarikan bukan pemasukan. Rumus saldo: pemasukan − pengeluaran − setoran + penarikan.</span>
+</div>
+
+<!-- Riwayat setoran/penarikan (drawer) -->
+<div class="drawer-backdrop" *ngIf="historyGoal() as goal" (click)="closeHistory()">
+  <div class="drawer" (click)="$event.stopPropagation()">
+    <div class="drawer-head">
+      <h2>Riwayat — {{goal.title}}</h2>
+      <button class="close-btn" (click)="closeHistory()"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body">
+      <div class="plan-box">
+        <div class="plan-main"><small>Saldo tabungan</small><b>{{money(finance.goalTotal(goal.id))}}</b></div>
+        <div class="plan-grid">
+          <div><small>Target</small><b>{{money(goal.target)}}</b></div>
+          <div><small>Progres</small><b>{{progress(goal) | number:'1.0-0'}}%</b></div>
+        </div>
+      </div>
+      <div *ngIf="entriesFor(goal.id).length; else noEntries">
+        <div class="history-row" *ngFor="let e of entriesFor(goal.id)">
+          <div>
+            <b>{{e.type === 'deposit' ? 'Setoran' : 'Penarikan'}} {{money(e.amount)}}</b>
+            <small>{{e.date | date:'d MMMM y'}}{{ e.note ? ' · ' + e.note : '' }}</small>
+          </div>
+          <div style="display:flex;gap:4px;align-items:center">
+            <span [class]="e.type === 'deposit' ? 'pos' : 'neg'" style="font-weight:600">{{e.type === 'deposit' ? '+' : '−'}}{{money(e.amount)}}</span>
+            <button class="icon-btn" style="width:30px;height:30px;border:0" (click)="removeHistoryEntry(e)" title="Hapus catatan"><svg class="ic" style="width:14px;height:14px"><use href="#i-trash"/></svg></button>
+          </div>
+        </div>
+      </div>
+      <ng-template #noEntries><div class="empty-inline">Belum ada setoran atau penarikan untuk target ini.</div></ng-template>
+    </div>
+  </div>
+</div>
