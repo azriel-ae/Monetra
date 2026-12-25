@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icons/icon-192.png" alt="Monetra" width="96" height="96">
+  <img src="public/icons/icon-192.svg" alt="Monetra" width="96" height="96">
 </p>
 
 <h1 align="center">Monetra</h1>
@@ -54,7 +54,7 @@ terjadi double counting.
 ## Mulai cepat
 
 ```bash
-npm ci          # Node >= 22.12
+npm install     # Node >= 22.12
 npm start       # dev server di http://localhost:4200
 npm test        # unit test kalkulasi keuangan (vitest)
 npm run build   # build production → dist/monetra/browser
@@ -68,14 +68,14 @@ src/app/
   finance.service.ts    # state (signals) + CRUD IndexedDB (Dexie)
   database.service.ts   # skema Dexie v3 (migrasi additive)
   ui.service.ts         # navigasi, modal, konfirmasi, status online
-  backup.service.ts     # backup/restore/CSV tervalidasi
+  backup.service.ts    # backup/restore/CSV tervalidasi
   app.component.*      # shell (sidebar, topbar, bottom nav)
   modals.component.*   # seluruh modal form terpusat
   tx-detail.component.*# drawer detail transaksi
   pages/                # 10 halaman (dashboard…settings)
 api/                    # serverless Vercel: Gemini AI + Web Push
 public/sw.js            # service worker (precache + push)
-android/                # project Capacitor (dibangun ulang dari sumber — lihat docs)
+android/                # project Capacitor (APK)
 .github/workflows/      # CI + build APK otomatis
 ```
 
