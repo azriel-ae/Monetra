@@ -59,3 +59,4 @@ export class TxDetailComponent {
     await this.finance.deleteTransaction(tx.id);
   }
 }
+
