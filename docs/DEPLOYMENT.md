@@ -1,66 +1,54 @@
-# Local development & Vercel deployment
+# Deployment Monetra
 
-## Requirements
-- Node.js 22.12+ locally; Vercel runtime Node 22.x
-- npm
+Monetra punya tiga jalur rilis: **PWA (Vercel)**, **APK Android (GitHub
+Actions)**, dan **build lokal**.
 
-## Run locally
+## 1. PWA via Vercel (utama)
+
+1. Push ke `main` — Vercel (jika repo dihubungkan) otomatis build & deploy.
+   Konfigurasi sudah dibaca dari `vercel.json` (framework Angular, output
+   `dist/monetra/browser`, rewrite SPA, header cache, cron push harian).
+2. **Environment variables** (Project → Settings → Environment Variables):
+
+   | Nama | Wajib? | Keterangan |
+   | --- | --- | --- |
+   | `GOOGLE_GEMINI_API` | untuk AI | kunci Gemini (alias `GEMINI_API_KEY`/`GOOGLE_API_KEY` juga diterima). Tanpa ini, AI menolak dengan pesan jelas; fitur lain normal. |
+   | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | untuk pengingat harian | `npx web-push generate-vapid-keys`. |
+   | `CRON_SECRET` | untuk cron push | rahasia acak ≥16 karakter; Vercel memanggil `/api/push/send` dengan `Authorization: Bearer <CRON_SECRET>`. |
+   | `KV_REST_API_URL` / `KV_REST_API_TOKEN` | untuk push | otomatis saat Upstash Redis dihubungkan via Vercel Marketplace. |
+
+3. Deploy ulang setelah menambah/mengubah environment variables (variabel baru
+   tidak aktif pada deployment lama).
+
+## 2. APK Android via GitHub Actions
+
+Lihat [ANDROID-BUILD.md](ANDROID-BUILD.md) — push ke `main` memicu workflow
+`android-apk.yml`; APK diunduh dari tab **Actions → Artifacts**. Rilis
+bertanda tangan perlu GitHub Secrets (keystore tidak pernah masuk repo).
+
+## 3. Build lokal
+
 ```bash
-npm install
-npm start
+npm ci
+npm run build     # PWA → dist/monetra/browser
+# APK (butuh Java 21 + Android SDK):
+npm run build && npx cap sync android
+cd android && ./gradlew assembleDebug
+# → android/app/build/outputs/apk/debug/app-debug.apk
 ```
-Open the local URL printed by Angular CLI.
 
-## Production build
-```bash
-npm run build
-```
-Output directory: `dist/monetra/browser` (verified from the actual build output).
+## Checklist rilis versi baru
 
-## Vercel project settings (verified against this repository)
+1. Naikkan `version` di `package.json` (satu-satunya sumber versi).
+   Version code APK dihitung otomatis: `major*10000 + minor*100 + patch`.
+2. Pastikan versi di `src/app/version.ts` sama (ditampilkan di UI).
+3. Jika ada perubahan aset shell/icon/font → naikkan `CACHE` di `public/sw.js`.
+4. Push ke `main` → CI (test+build) dan workflow APK berjalan.
+5. Untuk rilis GitHub Release bertanda tangan: jalankan workflow
+   **Android APK → Run workflow** (manual dispatch) setelah Secrets siap.
 
-| Pengaturan | Nilai |
-|---|---|
-| Framework Preset | Angular (`vercel.json`: `"framework": "angular"`) |
-| Root Directory | `./` (repo root — `package.json`, `angular.json`, `api/` semua di root) |
-| Install Command | `npm install` |
-| Build Command | `npm run build` |
-| Output Directory | `dist/monetra/browser` |
-| Node.js Version | 22.x (`package.json` `engines.node >= 22.12.0`) |
+## Domain khusus (opsional)
 
-These match the actual Angular output: `angular.json` sets `outputPath: dist/monetra`, and the `@angular/build:application` builder writes the browser bundle to `dist/monetra/browser` — confirmed by running the real build (`dist/monetra/browser/index.html`, hashed bundles, `manifest.webmanifest`, `sw.js`, `icons/`).
-
-`vercel.json` rewrites `/((?!api/).*)` → `/index.html`. The negative lookahead keeps `/api/ai/chat` pointed at the serverless function so the SPA fallback never shadows it. API routes are auto-detected by Vercel from the `api/` directory (`@vercel/node` is in devDependencies for local typing).
-
-## Deploy steps
-1. Push this project to a Git repository.
-2. Import the repository in Vercel (Framework preset is picked up from `vercel.json`).
-3. Keep the project root as Root Directory.
-4. Add `GOOGLE_GEMINI_API` in Project Settings → Environment Variables (Production + Preview + Development as needed).
-5. Redeploy after changing environment variables.
-
-## Environment variables
-
-| Variable | Wajib/Opsional | Dipakai di | Keterangan |
-|---|---|---|---|
-| `GOOGLE_GEMINI_API` | Wajib untuk fitur AI; opsional untuk aplikasi lainnya | `api/ai/chat.js` (serverless, server-only) | Google Gemini API key. Tanpa ini endpoint menjawab 503 dengan pesan jelas. |
-| `GEMINI_MODEL` | Tidak ada — sengaja tidak dipakai | — | Model dikunci di kode server: `gemini-3.5-flash-lite` → fallback `gemini-3.5-flash` → `gemini-2.5-flash-lite`. |
-
-No other environment variables are used. Never place the Gemini key in Angular code or Angular environment files.
-
-## AI endpoint contract
-`POST /api/ai/chat` with JSON `{ question, financialData }`. Guardrails: method check (405), body size ≤ ~120 KB (413), question ≤ 2000 chars (400), per-IP rate limit 12 requests/minute (429), upstream timeout 20 s (504), and 502/503 with clear Indonesian error messages otherwise.
-
-## Post-deploy checks
-1. Open the deployment URL — dashboard renders, no console errors.
-2. Refresh on any URL — SPA rewrite serves `index.html` (no 404).
-3. `GET /manifest.webmanifest`, `/sw.js`, `/icons/icon-512.png` return 200.
-4. DevTools → Application → Service Workers: `sw.js` activates; offline reload still renders the shell.
-5. AI page with consent → question → works when `GOOGLE_GEMINI_API` is set; shows a clear error when it is not.
-6. **First run with a real key (v1.1.0)**: ask one AI question and confirm a text reply renders. If `GOOGLE_GEMINI_API` was added/changed, a **new deployment is required** before the function picks it up — environment variable changes are not applied to already-deployed functions. Expected error shapes when misconfigured: no key → 503 `GEMINI_NOT_CONFIGURED`; invalid key → 502 `GEMINI_REQUEST_FAILED` with a friendly message (raw Google error text stays in the function logs).
-
-## AI endpoint contract (v1.1.0)
-Success: `200 { "success": true, "data": { "reply": "..." } }`. Failure: `{ "success": false, "error": { "code": "GEMINI_REQUEST_FAILED" | "GEMINI_NOT_CONFIGURED" | "RATE_LIMITED" | "GEMINI_TIMEOUT" | "GEMINI_BLOCKED" | "GEMINI_EMPTY_RESPONSE" | "INVALID_JSON" | "INVALID_PAYLOAD" | "PAYLOAD_TOO_LARGE" | "METHOD_NOT_ALLOWED" | "INTERNAL_ERROR", "message": "..." } }`. The Angular client maps codes/statuses to Indonesian messages; it never shows raw upstream text.
-
-## Important
-The Gemini API key lives only in the Vercel function. The notification system provides foreground reminders and service-worker display for push events; a production push sender/subscription store is a separate optional deployment task (not included, and honestly labeled in-app).
+Di Vercel: Project → Domains. Setelah domain HTTPS aktif, PWA installable dari
+domain tersebut; tidak ada langkah tambahan (TWA/Digital Asset Links tidak
+dipakai karena APK dibangun dengan Capacitor).

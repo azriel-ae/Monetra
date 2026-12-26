@@ -1,44 +1,127 @@
-# Monetra Architecture
+# Arsitektur Monetra v2.0
 
-Monetra is a local-first Angular 21 PWA. IndexedDB (Dexie) is the source of truth for financial records. Vercel Functions are used only for optional Gemini requests; the core finance workflow does not depend on a cloud database.
+Dokumen ini menjelaskan arsitektur setelah redesign v2.0. Untuk audit yang mendasari
+perubahan ini, lihat [REDESIGN-AUDIT.md](REDESIGN-AUDIT.md).
 
-## Layers
-- `src/app/app.component.ts` — single standalone component; owns page navigation via the `page` signal (no Angular Router), modals, forms, backup/restore, CSV export, AI chat, and print report.
-- `src/app/finance.service.ts` — signals for transactions/goals/entries/budgets; all accounting helpers (`totals`, `mainBalance`, `savingsBalance`, `goalTotal`, `monthlyTransactions`) plus guarded mutations.
-- `src/app/database.service.ts` — Dexie wrapper; DB `monetra-local` schema v1 + additive v2 (compound index `[month+category]` on budgets), attachment blobs, default settings seeding, notification persistence.
-- `src/app/notification.service.ts` — permission checks, in-app + OS notifications via service worker, chime (Web Audio), daily/goal reminder checks while the app is open.
-- `api/ai/chat.js` — Vercel serverless function; fixed `gemini-2.5-flash-lite`, validation, per-IP rate limit, 20 s timeout, server-only API key.
-- `public/sw.js` — service worker: network-first navigations, cache-first hashed assets, push display handler, cache versioned (`monetra-shell-v2`), never touches `/api/`.
+## Prinsip dasar
 
-## State management
-Angular 21 runs **zoneless change detection** by default in this build. Therefore every UI state that changes outside a template event handler must be a signal: `page`, `modal`, `toast`, `finance.*` data signals, `totals/goals/recent/currentBudget` computed signals, plus `aiLoading`, `aiError`, `aiAnswer`, `notifications`, `notificationPermission`, `online`, `goalImageUrls`. Plain properties are only safe for form fields (`ngModel`) and values read during event-driven flows. New async state must be added as a signal — see PROGRESS.md for the bug this prevented.
+1. **Local-first.** IndexedDB (Dexie) adalah satu-satunya sumber data keuangan.
+   Tidak ada data keuangan yang dikirim ke server tanpa persetujuan eksplisit (AI).
+2. **Kalkulasi murni.** Seluruh matematika keuangan ada di `finance-math.ts` — tanpa
+   Angular, tanpa I/O — sehingga bisa diuji menyeluruh dengan vitest.
+3. **Satu sumber kebenaran.** `FinanceService` mengekspos data sebagai Angular
+   signals; setiap halaman membuat `computed()` sendiri, tidak ada state ganda.
+4. **UI terpusat.** Navigasi, modal, dan dialog konfirmasi dikendalikan `UiService`
+   sehingga perilaku konsisten di semua halaman.
 
-## Financial accounting
-- Income increases main balance.
-- Expense decreases main balance.
-- Savings deposit decreases main balance and increases virtual savings balance.
-- Savings withdrawal increases main balance and decreases virtual savings balance.
-- Savings transfers are not income or consumption expenses.
+## Lapisan
 
-Main balance = total income − total expense − deposits + withdrawals.
-Savings balance = deposits − withdrawals.
+```
+┌──────────────────────────────────────────────────────┐
+│ Halaman (src/app/pages/*) — 10 komponen standalone   │
+│   dashboard, transactions, savings, budget,          │
+│   analytics, calendar, recurring, ai,                │
+│   notifications, settings                            │
+├──────────────────────────────────────────────────────┤
+│ Shell & UI umum                                       │
+│   app.component (sidebar/topbar/bottom-nav)          │
+│   modals.component (semua form modal)                │
+│   tx-detail.component (drawer detail)                │
+│   toast.service, ui.service (confirm/dialog/nav)    │
+├──────────────────────────────────────────────────────┤
+│ Domain services                                       │
+│   finance.service  — CRUD + materialisasi recurring  │
+│   backup.service   — backup/restore/CSV (validasi)   │
+│   notification.service — Web Push + notifikasi lokal  │
+│   install.service  — alur install PWA                │
+├──────────────────────────────────────────────────────┤
+│ Kalkulasi murni: finance-math.ts (teruji 22+ test)   │
+├──────────────────────────────────────────────────────┤
+│ Persistensi: database.service.ts (Dexie v3)          │
+└──────────────────────────────────────────────────────┘
+```
 
-Deposits are guarded inside one Dexie transaction: the goal must exist, the goal balance may not go negative, a deposit may not exceed the goal target, and the main balance must cover the deposit. This keeps the two ledgers consistent under concurrent writes.
+## Basis data (Dexie v3, migrasi additive)
 
-## Data storage
-IndexedDB tables: transactions, goals, entries, budgets, attachments, notifications, settings. Photos are stored as Blob attachments and referenced by ID. Backup format is versioned (`backupVersion: 1`) and validated before any write; REPLACE mode snapshots a backup before clearing tables so a failed restore never loses data.
+| Tabel | Isi | Perubahan di v3 |
+| --- | --- | --- |
+| `transactions` | transaksi pemasukan/pengeluaran | index baru `recurringId` |
+| `goals` | target tabungan | — |
+| `entries` | setoran/penarikan tabungan | — |
+| `budgets` | anggaran kategori per bulan | — |
+| `recurring` | **baru** — aturan transaksi berulang | tabel baru |
+| `attachments` | lampiran (Blob) | — |
+| `notifications` | notifikasi in-app (dipakai penuh sekarang) | — |
+| `settings` | preferensi (nama, consent AI) | — |
 
-## PWA
-A same-origin service worker caches the app shell and static assets. Local finance features work offline after the first successful load. Navigations are network-first so deploys reach users immediately, with the cached shell as offline fallback (no blank screens after updates). Gemini requires internet. Browser scheduling is best-effort; this build checks daily reminders while the app is open/resumed. Guaranteed background scheduling is not claimed.
+Nama tabel dan skema lama tidak berubah, sehingga:
+- data pengguna v1 tetap terbaca tanpa migrasi data;
+- personalisasi push di service worker (yang membaca IndexedDB mentah via
+  `indexedDB.open('monetra-local')`) tetap kompatibel;
+- backup format v1 tetap bisa di-restore (validator menerima `recurring` opsional).
 
-## AI privacy
-The user must enable AI consent in settings before using the AI screen. The app sends a compact financial snapshot (summary, top categories, goals, budgets, last 25 transactions without notes) and the question to `/api/ai/chat`. The API key is only read by the Vercel server function. Consent is stored locally (`aiConsent`, `aiConsentAt`) and revocable from the UI.
+## Aturan akuntansi
 
-## AI response contract (v1.1.0)
-Both directions speak one strict JSON contract. Success: `{ "success": true, "data": { "reply": string } }`. Failure: `{ "success": false, "error": { "code": string, "message": string } }`. Every status path on the server (405/413/429/503/502/504/500) emits the failure shape; the frontend checks `res.ok` and `content-type`, parses defensively, and maps codes to Indonesian messages. Upstream (Google) error details are logged server-side only.
+Dijamin oleh `finance-math.ts` dan unit test:
 
-## Design tokens (v1.1.0)
-`src/styles.css` `:root` is the single color/radius/spacing source: primary `#365C8D` (+hover `#294A75`, soft `#EAEFF6`), background `#F5F6F8`, surface `#FFFFFF`, text `#202938`, muted `#737D8D`, border `#E5E8ED`, accent `#D5A65A` (savings achieved / brand detail), danger `#D65B62`, warning `#D49A43`. Cards are flat surfaces with 1 px borders; shadows exist only for modal, toast, and the mobile more-sheet. Icons are an inline Lucide-style SVG sprite (`<symbol id="i-…">` + `<use>`); the brand mark is the `#logo-mark` symbol.
+- `computeMainBalance = Σincome − Σexpense − Σdeposit + Σwithdrawal`
+- `computeSavingsBalance = Σdeposit − Σwithdrawal`
+- Setoran/penarikan tidak pernah masuk `income`/`expense` → tidak ada double counting.
+- `monthlyTotals` juga menghitung `netWorthChange = (income−expense) − savingsNet`.
 
-## Savings plan computation (v1.1.0)
-`FinanceService.planFor(goal)` derives the plan from real calendar dates: `targetDate = startDate + durationValue` months (clamped to month length), `totalDays = actual day difference (UTC, leap-year correct)`, `perDay = ceil(target/totalDays)`, `perWeek = ceil(target/(totalDays/7))`, `perMonth = ceil(target/wholeCalendarMonths)`, `expectedByNow = ceil(target × elapsedDays/totalDays)` clamped to target. Pace status: `completed` when saved ≥ target (also stamped as `completedAt` on the reaching deposit), `not-started` when elapsed 0, `on-track` when saved ≥ expected, `slightly-behind` at ≥ 85% of expected, else `behind`. Deposits are free-amount; there is intentionally no over-target rejection anymore.
+## Transaksi berulang
+
+Model: aturan menyimpan `nextDate` (tanggal berikutnya yang belum dicatat).
+Saat aplikasi dibuka, `materialiseRecurring()`:
+
+1. mengambil semua aturan aktif yang `nextDate <= hari ini`;
+2. untuk setiap tanggal jatuh tempo (`dueDates`, maksimal 60 kejadian untuk
+   aturan berumur panjang), menulis transaksi dengan `recurringId`;
+3. pencegahan duplikat dua lapis: `recurringId` + tanggal sudah ada di tabel
+   transaksi → dilewati; `nextDate` diperbarui ke tanggal pertama setelah hari ini;
+4. web app tidak bisa berjalan saat ditutup — hal ini dijelaskan jujur di UI.
+
+## Navigasi & state
+
+- Navigasi hash (`#/halaman`) — tanpa Angular Router (keputusan v1 yang
+  dipertahankan; lihat DECISIONS.md).
+- `UiService` memegang: `page`, `month` (bulan terpilih dibagikan lintas
+  halaman), `modal` + konteksnya, dialog konfirmasi berbasis Promise, dan
+  status online.
+- Dialog `confirm()` dan `prompt()` native dihapus — diganti komponen design
+  system (aman di WebView).
+
+## Offline
+
+- Aplikasi shell + font self-hosted (Fraunces + Inter, `public/fonts/`) di-precache
+  service worker (`monetra-shell-v8`).
+- Aset hashed: cache-first. Navigasi: network-first dengan fallback cache.
+- `/api/*` dan Gemini **tidak pernah** di-cache.
+- Semua fitur inti (transaksi, anggaran, tabungan, analisis, kalender,
+  berulang, backup) 100% offline. AI dan sinkronisasi Web Push butuh online.
+- Halaman AI menampilkan banner status offline.
+
+## Keamanan
+
+- Kunci Gemini hanya di environment Vercel (`api/ai/chat.js`), tidak pernah
+  masuk bundle Angular/APK.
+- Rate limit per IP (12 req/menit), validasi payload, batas ukuran body,
+  system instruction anti prompt-injection.
+- AI aktif hanya setelah persetujuan eksplisit; snapshot berisi angka ringkas.
+- Endpoint push memvalidasi langganan secara ketat; cron dilindungi `CRON_SECRET`.
+- Backup divalidasi tabel-per-tabel sebelum ditulis (ID, nominal integer aman,
+  tanggal valid, referensi goal konsisten).
+
+## Android (Capacitor)
+
+Dipilih daripada TWA karena aset web disajikan lokal dari WebView — IndexedDB
+dan service worker berjalan tanpa internet sama sekali. Detail:
+[ANDROID-BUILD.md](ANDROID-BUILD.md). Batasan yang disadari: Web Push (VAPID)
+tidak tersedia di WebView — notifikasi in-app tetap berfungsi.
+
+## CI/CD
+
+- `.github/workflows/ci.yml` — npm ci → vitest → build production (semua push/PR).
+- `.github/workflows/android-apk.yml` — build APK (push ke main + manual dispatch);
+  signed release opsional via GitHub Secrets; artifact diunggah ke tab Actions.
+- Vercel — deploy PWA dari repo (lihat DEPLOYMENT.md).

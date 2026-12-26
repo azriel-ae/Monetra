@@ -1,20 +1,89 @@
-# Monetra Handover
+# Panduan Handover Monetra v2.0
 
-Repository state after the 2026-11 UI/UX redesign (v1.1.0): `npx tsc --noEmit` and `npm run build` pass; the Gemini endpoint passed a 14-case contract harness (mocked upstream); the production build was E2E-tested in a headless browser (transactions, savings planner, deposit/withdrawal, goal completion, budgets, notifications, IndexedDB persistence, AI error paths, 375 px responsive). Start by reading `PROGRESS.md` (what changed and how it was verified), `ARCHITECTURE.md` (tokens, plan math, AI contract), `DEPLOYMENT.md` (exact Vercel settings), and `DECISIONS.md`.
+Dokumen ini untuk developer yang melanjutkan pengembangan. Baca berurutan:
+[ARCHITECTURE.md](ARCHITECTURE.md) → [DECISIONS.md](DECISIONS.md) → dokumen ini.
 
-Do not change the savings ledger accounting rules. Main balance = income − expenses − deposits + withdrawals. Savings balance = deposits − withdrawals. Deposits are validated inside a Dexie transaction (`finance.service.addSavingsEntry`).
+## Setup
 
-## Non-negotiables
-- Keep TypeScript strict and `strictTemplates` on; do not use `any` to silence errors.
-- All async-updated UI state must be a signal (Angular 21 zoneless CD) — plain properties silently freeze the UI.
-- Model `gemini-2.5-flash-lite` stays hardcoded in `api/ai/chat.js`; only `GOOGLE_GEMINI_API` is read on the server.
-- Never put the Gemini key in Angular code; the endpoint already validates, rate-limits, and times out.
+```bash
+git clone https://github.com/azriel-ae/Monetra.git
+cd Monetra
+npm ci            # Node >= 22.12
+npm start         # http://localhost:4200
+npm test          # unit test kalkulasi keuangan
+npm run build     # dist/monetra/browser
+```
 
-## Remaining work (optional / needs external config)
-- Real Web Push sender (VAPID + persisted subscriptions) if background notifications while the app is closed are required; the SW handler is ready. Until then, background delivery is not guaranteed and is labeled as such in-app.
-- Global (cross-instance) rate limiting for `/api/ai/chat` if abuse becomes a concern; current limiter is per serverless instance.
-- Automated E2E/unit test suite (current verification was manual + scripted smoke tests).
-- Lighthouse/PWA audit on the deployed domain, and an install-prompt UX polish pass if desired.
-- Optional: PDF export beyond the browser print dialog.
+Untuk APK Android lokal: [ANDROID-BUILD.md](ANDROID-BUILD.md) (butuh Android
+Studio / SDK + Java 21).
 
-Gemini configuration: `api/ai/chat.js` uses the fixed `gemini-2.5-flash-lite` model. Only `GOOGLE_GEMINI_API` is required in Vercel Environment Variables; do not add `GEMINI_MODEL` or expose the API key in Angular client code. The Angular application remains the primary frontend and all finance data remains local in IndexedDB unless the user explicitly consents to send the generated snapshot to Gemini.
+## Peta kode — mulai dari mana
+
+| Ingin mengubah… | File |
+| --- | --- |
+| Rumus keuangan | `src/app/finance-math.ts` + test di `finance-math.spec.ts` (WAJIB update test) |
+| Skema database | `src/app/database.service.ts` — tambah `version(n)` baru, jangan ubah versi lama |
+| Halaman | `src/app/pages/<nama>.component.ts/.html` |
+| Modal/form | `src/app/modals.component.ts/.html` (state form + `onOpen`) |
+| Navigasi/modal/konfirmasi | `src/app/ui.service.ts` |
+| Design token (warna, radius) | `src/styles.css` bagian `:root` |
+| Ikon | `src/app/icons.component.ts` (sprite SVG) |
+| Service worker | `public/sw.js` — naikkan `CACHE` versi setiap perubahan |
+| Ikon aplikasi | `public/icons/*.svg` (PWA PNG dirasterisasi) + `scripts/assets/*.b64` (badge/banner notif) → `npm run assets`; font dari npm `@fontsource-variable/*`; `resources/*.svg` (Android) → `@capacitor/assets` |
+| API Gemini/Push | `api/` (serverless Vercel) |
+
+## Konvensi penting
+
+1. **Nominal selalu integer Rupiah** — tidak ada desimal; validasi
+   `Number.isSafeInteger`.
+2. **Tanggal transaksi format `YYYY-MM-DD`** (waktu lokal), createdAt ISO UTC.
+3. **Setiap perubahan `finance-math.ts` harus disertai test.** CI memblokir
+   push yang gagal test atau build.
+4. **Migrasi Dexie hanya additive**: tambah `version(n+1).stores(...)`; jangan
+   pernah mengubah deklarasi versi lama (data pengguna rusak jika skema
+   history berubah).
+5. **Tidak ada `any`.** strict + strictTemplates aktif.
+6. **Emoji tidak dipakai di UI** — ikon dari sprite.
+7. **Konfirmasi destruktif** selalu lewat `ui.confirm(...)` (Promise), bukan
+   `window.confirm`.
+
+## Alur data (contoh: tambah transaksi)
+
+```
+modals.component saveTransaction()
+  → finance.addTransaction()        # Dexie add + refresh signals
+  → halaman re-render otomatis      # computed() dari signals
+  → warnBudgets()                   # notifikasi lokal + tabel notifications
+```
+
+## Alur backup/restore
+
+```
+settings → BackupService.pickRestore(file)
+  → validateBackup()  (finance-math.ts; lempar pesan error Indonesia)
+  → modal 'restore-mode' (gabung / ganti)
+  → doRestore(mode)   (ganti = auto-backup + konfirmasi ganda)
+```
+
+## Menambah halaman baru
+
+1. Buat `src/app/pages/<nama>.component.ts` (standalone, `CommonModule`).
+2. Tambahkan selector di `app.component.html` (`*ngIf="ui.page()==='<nama>'"`).
+3. Tambahkan `'nama'` ke `Page`, `PAGES`, dan `PAGE_TITLES` di `ui.service.ts`.
+4. Tambahkan tombol di sidebar + more-sheet (mobile).
+5. Ikon baru: tambah `<symbol>` di `icons.component.ts`.
+
+## Kondisi yang perlu diketahui
+
+- Repo ini **100% teks**: font woff2 disalin dari package npm
+  (`@fontsource-variable/*`), ikon PNG dirasterisasi dari SVG (`sharp`), dan
+  dua gambar notifikasi tetap base64 (`scripts/assets/`) — semuanya oleh hook
+  `prebuild`/`prestart`. Menjalankan `npx ng build` / `npx ng serve` langsung
+  (tanpa npm run) melewati hook ini.
+- `PUSH-GITHUB.md` sudah dihapus (lihat DECISIONS D11).
+- Project Android (`android/`) **tidak di-commit** — dibangun dari sumber oleh
+  `npm run android:prepare` (lokal) atau workflow GitHub Actions (CI).
+  `android/app/src/main/assets/public/` berisi hasil sync build web.
+- `public/fonts/*.woff2` adalah subset latin dari variable font — teks
+  Indonesia sepenuhnya tercakup.
+- `docs/angular-logo.svg` dihapus — README v2 memakai ikon Monetra.
