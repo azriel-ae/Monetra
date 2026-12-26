@@ -1,0 +1,58 @@
+<div class="page-intro">
+  <div><h2>Kalender Keuangan</h2><p>Lihat riwayat transaksi berdasarkan tanggal dalam tampilan kalender.</p></div>
+  <div class="month-control">
+    <button (click)="changeMonth(-1)" aria-label="Bulan sebelumnya"><svg class="ic"><use href="#i-chevl"/></svg></button>
+    <b>{{monthLabel()}}</b>
+    <button (click)="changeMonth(1)" aria-label="Bulan berikutnya"><svg class="ic"><use href="#i-chevr"/></svg></button>
+  </div>
+</div>
+
+<article class="panel">
+  <div class="calendar-grid">
+    <div class="cal-dow" *ngFor="let d of dayNames">{{d}}</div>
+    <ng-container *ngFor="let cell of cells(); let i = index">
+      <div class="cal-cell"
+           *ngIf="cell.date"
+           [class.today]="cell.date === today"
+           [class.selected]="cell.date === selected()"
+           (click)="select(cell)">
+        <span class="cal-day">{{cellDate(cell)}}</span>
+        <span class="cal-amt in" *ngIf="cell.income">+{{money(cell.income)}}</span>
+        <span class="cal-amt out" *ngIf="cell.expense">−{{money(cell.expense)}}</span>
+      </div>
+      <div class="cal-cell other" *ngIf="!cell.date"></div>
+    </ng-container>
+  </div>
+</article>
+
+<div class="content-grid">
+  <article class="panel">
+    <div class="panel-heading"><div><h3>{{selectedLabel()}}</h3><p>{{selectedTx().length}} transaksi pada tanggal ini</p></div></div>
+    <div class="transaction-list" *ngIf="selectedTx().length; else noTx">
+      <div class="transaction-row" *ngFor="let tx of selectedTx()" (click)="ui.detailTx.set(tx)">
+        <div class="tx-icon" [class]="tx.type === 'income' ? 'tx-icon in' : 'tx-icon out'"><svg class="ic"><use [attr.href]="tx.type === 'income' ? '#i-down' : '#i-up'"/></svg></div>
+        <div class="tx-detail"><b>{{tx.title}}</b><small>{{tx.category}}</small></div>
+        <strong [class.pos]="tx.type === 'income'" [class.neg]="tx.type === 'expense'">{{tx.type === 'income' ? '+' : '−'}}{{money(tx.amount)}}</strong>
+      </div>
+    </div>
+    <ng-template #noTx>
+      <div class="empty-state">
+        <b>Tidak ada transaksi</b>
+        <p>Belum ada catatan pada tanggal ini. Pilih tanggal lain atau catat transaksi baru.</p>
+        <button class="btn btn-primary" (click)="ui.openTransaction()">Catat Transaksi</button>
+      </div>
+    </ng-template>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Ringkasan Tanggal</h3><p>{{selectedLabel()}}</p></div></div>
+    <div class="metric-strip" style="grid-template-columns:1fr 1fr">
+      <div><small>Pemasukan</small><b class="pos">{{money(selectedIncome())}}</b></div>
+      <div><small>Pengeluaran</small><b class="neg">{{money(selectedExpense())}}</b></div>
+    </div>
+    <div class="cal-total">
+      <span>Arus kas tanggal ini</span>
+      <b [class.neg]="selectedIncome() - selectedExpense() < 0" style="font-size:15px">{{money(selectedIncome() - selectedExpense())}}</b>
+    </div>
+  </article>
+</div>

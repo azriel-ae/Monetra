@@ -1,0 +1,66 @@
+<div class="page-intro">
+  <div><h2>Transaksi Berulang</h2><p>Gaji, tagihan bulanan, atau langganan dicatat otomatis setiap periode.</p></div>
+  <button class="btn btn-primary" (click)="ui.editingRule.set(null); ui.openModal('recurring')"><svg class="ic"><use href="#i-plus"/></svg>Aturan Baru</button>
+</div>
+
+<article class="panel" *ngIf="active().length || inactive().length; else noRules">
+  <div class="panel-heading">
+    <div><h3>Aturan Aktif</h3><p>{{active().length}} aturan · {{generatedCount()}} transaksi sudah dicatat otomatis</p></div>
+  </div>
+  <div *ngIf="active().length; else noActive">
+    <div class="recur-row" *ngFor="let rule of active()">
+      <div class="tx-icon" [class]="rule.type === 'income' ? 'tx-icon in' : 'tx-icon out'">
+        <svg class="ic"><use [attr.href]="rule.type === 'income' ? '#i-down' : '#i-up'"/></svg>
+      </div>
+      <div class="recur-info">
+        <b>{{rule.title}} · {{money(rule.amount)}}</b>
+        <small>
+          <span class="freq-tag"><svg class="ic"><use href="#i-repeat"/></svg>{{freqLabel(rule)}}</span>
+          {{rule.category}} · Selanjutnya: {{nextDateLabel(rule)}}
+          <span *ngIf="daysUntil(rule) >= 0"> ({{daysUntil(rule)}} hari lagi)</span>
+        </small>
+      </div>
+      <button class="btn btn-outline" style="padding:7px 12px" (click)="recordNow(rule)">Catat sekarang</button>
+      <button class="switch on" [attr.aria-label]="'Jeda ' + rule.title" (click)="toggle(rule)"></button>
+      <div class="row-actions">
+        <button (click)="ui.editingRule.set(rule); ui.openModal('recurring')" title="Ubah"><svg class="ic"><use href="#i-edit"/></svg></button>
+        <button class="danger" (click)="removeRule(rule)" title="Hapus"><svg class="ic"><use href="#i-trash"/></svg></button>
+      </div>
+    </div>
+  </div>
+  <ng-template #noActive><div class="empty-inline">Tidak ada aturan aktif. Aturan yang dijeda muncul di bawah.</div></ng-template>
+
+  <div class="setting-divider" *ngIf="inactive().length"></div>
+  <div class="panel-heading" *ngIf="inactive().length">
+    <div><h3>Dijeda</h3><p>{{inactive().length}} aturan tidak aktif</p></div>
+  </div>
+  <div *ngIf="inactive().length">
+    <div class="recur-row" *ngFor="let rule of inactive()">
+      <div class="tx-icon" style="background:var(--surface-alt);color:var(--faint)">
+        <svg class="ic"><use [attr.href]="rule.type === 'income' ? '#i-down' : '#i-up'"/></svg>
+      </div>
+      <div class="recur-info">
+        <b style="color:var(--muted)">{{rule.title}} · {{money(rule.amount)}}</b>
+        <small>{{freqLabel(rule)}} · {{rule.category}}</small>
+      </div>
+      <button class="switch" [attr.aria-label]="'Aktifkan ' + rule.title" (click)="toggle(rule)"></button>
+      <div class="row-actions">
+        <button (click)="ui.editingRule.set(rule); ui.openModal('recurring')" title="Ubah"><svg class="ic"><use href="#i-edit"/></svg></button>
+        <button class="danger" (click)="removeRule(rule)" title="Hapus"><svg class="ic"><use href="#i-trash"/></svg></button>
+      </div>
+    </div>
+  </div>
+</article>
+
+<ng-template #noRules>
+  <div class="empty-state panel">
+    <b>Belum ada transaksi berulang</b>
+    <p>Contoh: gaji bulanan Rp5.000.000 setiap tanggal 1, tagihan internet Rp350.000 setiap bulan, atau uang saku harian.</p>
+    <button class="btn btn-primary" (click)="ui.editingRule.set(null); ui.openModal('recurring')">Buat Aturan Pertama</button>
+  </div>
+</ng-template>
+
+<div class="info-note">
+  <svg class="ic"><use href="#i-info"/></svg>
+  <span>Transaksi berulang dicatat otomatis saat aplikasi dibuka pada tanggal yang telah jatuh tempo — web tidak bisa berjalan di latar belakang saat aplikasi tertutup. Aturan yang telat akan dicatat lengkap (mengejar ketertinggalan) begitu Anda membuka Monetra, dan tanggal yang sama tidak akan dicatat dua kali.</span>
+</div>

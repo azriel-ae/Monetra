@@ -1,0 +1,77 @@
+<div class="page-intro">
+  <div><h2>Anggaran</h2><p>Batasi pengeluaran per kategori dan pantau utilisasinya sepanjang bulan.</p></div>
+  <div class="month-control">
+    <button (click)="changeMonth(-1)" aria-label="Bulan sebelumnya"><svg class="ic"><use href="#i-chevl"/></svg></button>
+    <b>{{monthLabel()}}</b>
+    <button (click)="changeMonth(1)" aria-label="Bulan berikutnya"><svg class="ic"><use href="#i-chevr"/></svg></button>
+  </div>
+</div>
+
+<div class="copy-banner" *ngIf="canCopyPrev()">
+  <span><b>Anggaran {{monthLabel()}} masih kosong.</b> {{prevMonthBudgets().length}} anggaran dari {{prevMonthLabel()}} bisa disalin sekali klik.</span>
+  <button class="btn btn-outline" style="background:#fff" (click)="copyFromPrevious()"><svg class="ic"><use href="#i-copy"/></svg>Salin</button>
+</div>
+
+<div class="metric-grid">
+  <article class="metric-card"><span class="metric-label">Total Anggaran</span><b>{{money(totalBudget())}}</b><small>{{statuses().length}} kategori · {{monthLabel()}}</small></article>
+  <article class="metric-card expense-accent"><span class="metric-label">Terpakai</span><b>{{money(totalUsed())}}</b><small>{{totalBudget() ? (totalUsed() / totalBudget() * 100 | number:'1.0-0') : 0}}% dari anggaran</small></article>
+  <article class="metric-card" [class.income-accent]="totalRemaining() >= 0" [class.expense-accent]="totalRemaining() < 0">
+    <span class="metric-label">Sisa Anggaran</span>
+    <b [class.neg]="totalRemaining() < 0">{{money(totalRemaining())}}</b>
+    <small>{{totalRemaining() < 0 ? 'Melebihi batas' : 'Masih tersedia'}}</small>
+  </article>
+  <article class="metric-card"><span class="metric-label">Anggaran Terlewati</span>
+    <b [class.neg]="overCount() > 0">{{overCount()}}</b>
+    <small>{{overCount() ? 'Perlu perhatian' : 'Sem aman'}}</small>
+  </article>
+</div>
+
+<div class="content-grid">
+  <article class="panel">
+    <div class="panel-heading">
+      <div><h3>Anggaran per Kategori</h3><p>Utilisasi {{monthLabel()}}</p></div>
+      <button class="btn btn-primary" (click)="ui.editingBudgetCategory.set(null); ui.openModal('budget')"><svg class="ic"><use href="#i-plus"/></svg>Atur</button>
+    </div>
+    <div class="budget-list" *ngIf="statuses().length; else noBudget">
+      <div class="budget-item" *ngFor="let b of statuses()">
+        <div class="budget-line">
+          <b>{{b.category}}</b>
+          <span>{{money(b.used)}} / {{money(b.amount)}}</span>
+        </div>
+        <div class="progress-track" [class.warn]="b.percent >= 90 && !b.over"><i [style.width.%]="b.percent" [class.over]="b.over"></i></div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <small [class.neg]="b.over">{{b.over ? 'Melebihi ' + money(b.used - b.amount) : 'Sisa ' + money(b.remaining) + ' (' + (100 - b.percent | number:'1.0-0') + '%)'}}</small>
+          <div class="row-actions" style="justify-content:flex-end">
+            <button (click)="editBudget(b.category)" title="Ubah"><svg class="ic"><use href="#i-edit"/></svg></button>
+            <button class="danger" (click)="removeBudget(finance.budgets().find(x => x.month === ui.month() && x.category === b.category)!)" title="Hapus"><svg class="ic"><use href="#i-trash"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ng-template #noBudget>
+      <div class="empty-state">
+        <b>Belum ada anggaran</b>
+        <p>Tetapkan batas bulanan per kategori agar Monetra memberi peringatan sebelum pengeluaran melebihi batas.</p>
+        <button class="btn btn-primary" (click)="ui.editingBudgetCategory.set(null); ui.openModal('budget')">Buat Anggaran</button>
+      </div>
+    </ng-template>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Riwayat Anggaran</h3><p>Enam bulan terakhir, batas vs pemakaian</p></div></div>
+    <div class="table-wrap" *ngIf="history().length; else noHistory">
+      <table class="budget-table">
+        <thead><tr><th>Bulan</th><th class="num">Batas</th><th class="num">Terpakai</th><th class="num">Status</th></tr></thead>
+        <tbody>
+          <tr *ngFor="let h of history()">
+            <td><b>{{h.month | date:'MMM y'}}</b></td>
+            <td class="num">{{money(h.totalBudget)}}</td>
+            <td class="num">{{money(h.totalUsed)}}</td>
+            <td class="num"><span class="status-pill" [class]="'status-pill ' + (h.totalUsed > h.totalBudget ? 'critical' : h.totalUsed / (h.totalBudget || 1) >= .9 ? 'warn' : 'ok')">{{h.totalUsed > h.totalBudget ? 'Terlewati' : (h.totalUsed / (h.totalBudget || 1) * 100 | number:'1.0-0') + '%'}}</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <ng-template #noHistory><div class="empty-inline">Belum ada riwayat anggaran.</div></ng-template>
+  </article>
+</div>

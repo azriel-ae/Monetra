@@ -1,0 +1,58 @@
+<div class="page-intro"><div><h2>Pengaturan</h2><p>Preferensi aplikasi dan pengelolaan data.</p></div></div>
+
+<div class="settings-grid">
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Preferensi</h3><p>Profil dan notifikasi</p></div></div>
+    <label class="field-label" for="display-name">Nama panggilan</label>
+    <input id="display-name" class="input" [(ngModel)]="settings.displayName" placeholder="Nama Anda">
+    <div class="setting-divider"></div>
+    <div class="notif-status" [class.on]="notifState() === 'granted'">
+      <svg class="ic"><use href="#i-bell"/></svg>
+      <div>
+        <b>{{notifState() === 'granted' ? 'Notifikasi harian aktif' : notifState() === 'unsupported' ? 'Notifikasi belum didukung' : 'Notifikasi belum diizinkan'}}</b>
+        <small>{{notifState() === 'granted' ? 'Pengingat muncul setiap hari pukul 09.00, bahkan saat aplikasi tertutup. Untuk mematikan, buka Info aplikasi → Notifikasi di HP.' : notifState() === 'unsupported' ? 'Gunakan Chrome (Android) atau pasang Monetra ke layar utama (iPhone) agar pengingat harian aktif.' : 'Izinkan agar pengingat harian pukul 09.00 bisa muncul meski aplikasi tertutup.'}}</small>
+      </div>
+    </div>
+    <button class="btn btn-soft" style="margin-top:12px" *ngIf="notifState() === 'default' || notifState() === 'denied'" (click)="enableNotifications()">Aktifkan notifikasi</button>
+    <div class="setting-divider"></div>
+    <div class="setting-line">
+      <div><b>Persetujuan AI</b><small>{{settings.aiConsent ? 'Ringkasan data dikirim ke Gemini saat Anda bertanya.' : 'Belum mengirim data ke layanan AI.'}}</small></div>
+      <span class="status-pill" [class]="'status-pill ' + (settings.aiConsent ? 'ok' : 'neutral')">{{settings.aiConsent ? 'Aktif' : 'Nonaktif'}}</span>
+    </div>
+    <button class="btn btn-primary full-btn" style="margin-top:18px" (click)="saveSettings()">Simpan Pengaturan</button>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Data</h3><p>Backup, restore, dan export</p></div></div>
+    <button class="setting-action" (click)="backup.backup()">
+      <span><b>Backup data</b><small>File JSON lengkap — transaksi, target, anggaran, berulang, foto, dan pengaturan.</small></span>
+      <svg class="ic"><use href="#i-dl"/></svg>
+    </button>
+    <label class="setting-action file-action">
+      <span><b>Restore dari backup</b><small>Validasi isi file, lalu pilih gabungkan atau ganti seluruh data.</small></span>
+      <svg class="ic"><use href="#i-ul"/></svg>
+      <input type="file" accept="application/json,.json" (change)="onRestoreFile($event)">
+    </label>
+    <button class="setting-action" (click)="backup.exportCsv()">
+      <span><b>Export CSV</b><small>Seluruh transaksi untuk spreadsheet dan analisis eksternal.</small></span>
+      <svg class="ic"><use href="#i-dl"/></svg>
+    </button>
+    <button class="setting-action" *ngIf="canInstall" (click)="installer.install()">
+      <span><b>Install sebagai aplikasi</b><small>Pasang Monetra sebagai aplikasi di perangkat ini (PWA).</small></span>
+      <svg class="ic"><use href="#i-up"/></svg>
+    </button>
+    <div class="setting-divider"></div>
+    <div class="setting-line">
+      <div><b>Versi aplikasi</b><small>Monetra v{{version}} · data tersimpan lokal (IndexedDB)</small></div>
+      <svg class="ic" style="color:var(--primary)"><use href="#logo-mark"/></svg>
+    </div>
+    <button class="btn btn-danger-outline" style="margin-top:14px" (click)="resetData()">Hapus Seluruh Data</button>
+  </article>
+</div>
+
+<div class="info-note">
+  <svg class="ic"><use href="#i-shield"/></svg>
+  <span>Monetra menyimpan seluruh data keuangan di perangkat ini dan tidak mengirimkannya ke cloud, kecuali ringkasan yang Anda setujui untuk fitur AI. Kunci API Gemini hanya berada di server. Buat backup berkala karena data browser dapat hilang bila penyimpanan situs dibersihkan.</span>
+</div>
+
+<div class="app-version">Monetra v{{version}}</div>
