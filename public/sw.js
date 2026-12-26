@@ -1,5 +1,5 @@
-const CACHE = 'monetra-shell-v7';
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/favicon-32.png', '/icons/icon-192.svg', '/icons/icon-512.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-192-maskable.png', '/icons/icon-512-maskable.png', '/icons/badge-96.png', '/icons/notif-banner.png'];
+const CACHE = 'monetra-shell-v8';
+const CORE = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/favicon-32.png', '/fonts/fonts.css', '/fonts/fraunces-var.woff2', '/fonts/inter-var.woff2', '/icons/icon-192.svg', '/icons/icon-512.svg', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-192-maskable.png', '/icons/icon-512-maskable.png', '/icons/badge-96.png', '/icons/notif-banner.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => Promise.all(CORE.map(url => cache.add(url).catch(() => null)))));
@@ -81,18 +81,18 @@ async function personalise() {
     const mIncome = tx.filter(t => t.type === 'income' && String(t.date).startsWith(month)).reduce((a, t) => a + t.amount, 0);
 
     const lines = [];
-    if (yExpense > 0) lines.push('💸 Kemarin kamu mengeluarkan ' + rupiah(yExpense) + '. Total bulan ini ' + rupiah(mExpense) + '.');
-    else if (!yTx.length) lines.push('📝 Kemarin belum ada catatan. Yuk lengkapi agar laporanmu akurat.');
-    else lines.push('✅ Kemarin tidak ada pengeluaran. Hebat, pertahankan!');
-    if (mIncome > 0 && mExpense / mIncome >= 0.75) lines.push('⚠️ Pengeluaran bulan ini sudah ' + Math.round(mExpense / mIncome * 100) + '% dari pemasukan.');
+    if (yExpense > 0) lines.push('Kemarin kamu mengeluarkan ' + rupiah(yExpense) + '. Total bulan ini ' + rupiah(mExpense) + '.');
+    else if (!yTx.length) lines.push('Kemarin belum ada catatan. Yuk lengkapi agar laporanmu akurat.');
+    else lines.push('Kemarin tidak ada pengeluaran. Hebat, pertahankan!');
+    if (mIncome > 0 && mExpense / mIncome >= 0.75) lines.push('Pengeluaran bulan ini sudah ' + Math.round(mExpense / mIncome * 100) + '% dari pemasukan.');
 
     const active = goals.filter(g => !g.archived && !g.completedAt && g.target > 0).map(g => {
       const saved = entries.filter(e => e.goalId === g.id).reduce((a, e) => a + (e.type === 'deposit' ? e.amount : -e.amount), 0);
       return { title: g.title, pct: Math.max(0, Math.min(99, Math.floor(saved / g.target * 100))) };
     }).sort((a, b) => b.pct - a.pct);
-    if (active.length) lines.push('🎯 Target "' + active[0].title + '" sudah ' + active[0].pct + '%.');
+    if (active.length) lines.push('Target "' + active[0].title + '" sudah ' + active[0].pct + '%.');
 
-    return { title: name ? 'Selamat pagi, ' + name + ' ☀️' : 'Selamat pagi ☀️', body: lines.join('\n') };
+    return { title: name ? 'Selamat pagi, ' + name : 'Selamat pagi', body: lines.join('\n') };
   } catch (e) { return null; }
 }
 
@@ -115,7 +115,7 @@ self.addEventListener('push', event => {
       vibrate: [300, 120, 300, 120, 600],
       timestamp: Date.now(),
       lang: 'id',
-      actions: [{ action: 'add', title: '➕ Catat transaksi' }, { action: 'open', title: 'Buka Monetra' }],
+      actions: [{ action: 'add', title: 'Catat transaksi' }, { action: 'open', title: 'Buka Monetra' }],
       data: { url: data.url || '/', kind: data.kind || 'general' },
     });
   })());

@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Monetra - Personal Finance",
+  "name": "Monetra — Pengelola Keuangan Pribadi",
   "short_name": "Monetra",
-  "description": "Kelola pemasukan, pengeluaran, dan target tabungan Anda.",
+  "description": "Kelola pemasukan, pengeluaran, anggaran, dan target tabungan. Data tersimpan di perangkat Anda.",
   "lang": "id",
   "dir": "ltr",
   "start_url": "/",
@@ -13,8 +13,8 @@
     "minimal-ui"
   ],
   "orientation": "portrait-primary",
-  "background_color": "#F5F6F8",
-  "theme_color": "#365C8D",
+  "background_color": "#FAF9F5",
+  "theme_color": "#1E3A5F",
   "categories": [
     "finance",
     "productivity"
