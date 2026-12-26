@@ -1,0 +1,169 @@
+<div class="page-intro">
+  <div><h2>Analisis</h2><p>Pola pemasukan, pengeluaran, dan tabungan Anda.</p></div>
+  <div class="month-control">
+    <button (click)="changeMonth(-1)" aria-label="Bulan sebelumnya"><svg class="ic"><use href="#i-chevl"/></svg></button>
+    <b>{{monthLabel()}}</b>
+    <button (click)="changeMonth(1)" aria-label="Bulan berikutnya"><svg class="ic"><use href="#i-chevr"/></svg></button>
+  </div>
+</div>
+
+<div class="metric-grid">
+  <article class="metric-card income-accent">
+    <span class="metric-label">Pemasukan</span><b class="pos">{{money(totals().income)}}</b>
+    <div class="metric-sub" *ngIf="momDelta(totals().income, prevTotals().income) as d">
+      <svg class="ic" [class]="d >= 0 ? 'pos' : 'neg'"><use [attr.href]="d >= 0 ? '#i-trend-up' : '#i-trend-down'"/></svg>
+      <span>{{d >= 0 ? '+' : ''}}{{d}}% vs bulan lalu</span>
+    </div>
+  </article>
+  <article class="metric-card expense-accent">
+    <span class="metric-label">Pengeluaran</span><b class="neg">{{money(totals().expense)}}</b>
+    <div class="metric-sub" *ngIf="momDelta(totals().expense, prevTotals().expense) as d">
+      <svg class="ic" [class]="d > 0 ? 'neg' : 'pos'"><use [attr.href]="d > 0 ? '#i-trend-up' : '#i-trend-down'"/></svg>
+      <span>{{d > 0 ? '+' : ''}}{{d}}% vs bulan lalu</span>
+    </div>
+  </article>
+  <article class="metric-card">
+    <span class="metric-label">Arus Kas Bersih</span>
+    <b [class.neg]="totals().balance < 0">{{money(totals().balance)}}</b>
+    <small>Pemasukan − pengeluaran</small>
+  </article>
+  <article class="metric-card">
+    <span class="metric-label">Alokasi Tabungan</span>
+    <b>{{money(totals().savingsNet)}}</b>
+    <small>Setoran − penarikan</small>
+  </article>
+</div>
+
+<div class="content-grid">
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Pemasukan vs Pengeluaran</h3><p>Enam bulan terakhir</p></div></div>
+    <div class="cash-legend">
+      <span><i class="lg-income"></i>Pemasukan</span>
+      <span><i class="lg-expense"></i>Pengeluaran</span>
+    </div>
+    <div class="trend-chart">
+      <div class="trend-col" *ngFor="let t of trend()" [class.current]="t.month === ui.month()">
+        <div class="trend-bars">
+          <div class="tb income" [style.height.%]="barH(t.income)" [title]="'Pemasukan ' + money(t.income)"></div>
+          <div class="tb expense" [style.height.%]="barH(t.expense)" [title]="'Pengeluaran ' + money(t.expense)"></div>
+        </div>
+        <small>{{label(t.month)}}</small>
+      </div>
+    </div>
+    <div class="trend-meta">
+      <span>Rentang: {{label(trend()[0].month)}} – {{label(trend()[5].month)}}</span>
+      <span>Arahkan kursor ke batang untuk nilai Rupiah</span>
+    </div>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Pertumbuhan Tabungan</h3><p>Saldo tabungan kumulatif, enam bulan terakhir</p></div></div>
+    <div class="trend-chart">
+      <div class="trend-col" *ngFor="let s of savingsCumulative()" [class.current]="s.month === ui.month()">
+        <div class="trend-bars">
+          <div class="tb income" style="background:var(--primary)" [style.height.%]="savingsH(s.total)" [title]="'Saldo tabungan ' + money(s.total)"></div>
+        </div>
+        <small>{{label(s.month)}}</small>
+      </div>
+    </div>
+    <div class="trend-meta">
+      <span>Saldo saat ini: <b style="color:var(--primary)">{{money(finance.savingsBalance())}}</b></span>
+      <span>Setoran dikurangi penarikan, kumulatif</span>
+    </div>
+  </article>
+</div>
+
+<div class="content-grid">
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Komposisi Pengeluaran</h3><p>{{monthLabel()}} — seluruh kategori</p></div></div>
+    <div class="category-list spacious" *ngIf="breakdown().length; else noBreakdown">
+      <div class="category-row" *ngFor="let item of breakdown(); let i = index">
+        <div class="category-dot" [class]="'category-dot c' + (i % 5)"></div>
+        <div class="category-info">
+          <b>{{item[0]}}<small>{{item[1] / (totals().expense || 1) * 100 | number:'1.0-0'}}%</small></b>
+          <div class="mini-track"><i [style.width.%]="item[1] / (breakdown()[0][1] || 1) * 100"></i></div>
+        </div>
+        <strong>{{money(item[1])}}</strong>
+      </div>
+    </div>
+    <ng-template #noBreakdown><div class="empty-inline">Belum ada data pengeluaran bulan ini.</div></ng-template>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Sumber Pemasukan</h3><p>{{monthLabel()}}</p></div></div>
+    <div class="category-list spacious" *ngIf="incomeBreakdown().length; else noIncome">
+      <div class="category-row" *ngFor="let item of incomeBreakdown(); let i = index">
+        <div class="category-dot" [class]="'category-dot c' + (i % 5)"></div>
+        <div class="category-info">
+          <b>{{item[0]}}<small>{{item[1] / (totals().income || 1) * 100 | number:'1.0-0'}}%</small></b>
+          <div class="mini-track"><i [style.width.%]="item[1] / (incomeBreakdown()[0][1] || 1) * 100"></i></div>
+        </div>
+        <strong>{{money(item[1])}}</strong>
+      </div>
+    </div>
+    <ng-template #noIncome><div class="empty-inline">Belum ada pemasukan bulan ini.</div></ng-template>
+  </article>
+</div>
+
+<div class="content-grid">
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Indikator Kesehatan Keuangan</h3><p>Dihitung dari data {{monthLabel()}}</p></div></div>
+    <div class="indicator-grid">
+      <div class="indicator">
+        <small>Rasio pengeluaran</small>
+        <b>{{health().expenseRatio}}%</b>
+        <span>dari pemasukan bulan ini</span>
+      </div>
+      <div class="indicator">
+        <small>Rasio tabungan</small>
+        <b>{{health().savingsRate}}%</b>
+        <span>pemasukan yang tidak terpakai</span>
+      </div>
+      <div class="indicator">
+        <small>Rata-rata belanja harian</small>
+        <b>{{money(health().avgDailySpend)}}</b>
+        <span>{{health().transactionCount}} transaksi bulan ini</span>
+      </div>
+      <div class="indicator">
+        <small>Dana darurat</small>
+        <b>{{health().savingsMonthsCovered}} bulan</b>
+        <span>saldo tabungan ÷ pengeluaran bulan ini</span>
+      </div>
+    </div>
+  </article>
+
+  <article class="panel">
+    <div class="panel-heading"><div><h3>Perbandingan Bulanan</h3><p>Bulan ini vs bulan lalu</p></div></div>
+    <div class="table-wrap">
+      <table class="budget-table compare-table">
+        <thead><tr><th>Metric</th><th class="num">{{label(trend()[4].month)}}</th><th class="num">{{label(trend()[5].month)}}</th><th class="num">Perubahan</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Pemasukan</td>
+            <td class="num">{{money(prevTotals().income)}}</td>
+            <td class="num">{{money(totals().income)}}</td>
+            <td class="num"><b *ngIf="momDelta(totals().income, prevTotals().income) as d" [class.neg]="d < 0" [class.pos]="d >= 0">{{d >= 0 ? '+' : ''}}{{d}}%</b><span *ngIf="!momDelta(totals().income, prevTotals().income)">—</span></td>
+          </tr>
+          <tr>
+            <td>Pengeluaran</td>
+            <td class="num">{{money(prevTotals().expense)}}</td>
+            <td class="num">{{money(totals().expense)}}</td>
+            <td class="num"><b *ngIf="momDelta(totals().expense, prevTotals().expense) as d" [class.neg]="d > 0" [class.pos]="d <= 0">{{d >= 0 ? '+' : ''}}{{d}}%</b><span *ngIf="!momDelta(totals().expense, prevTotals().expense)">—</span></td>
+          </tr>
+          <tr>
+            <td>Arus kas</td>
+            <td class="num">{{money(prevTotals().balance)}}</td>
+            <td class="num">{{money(totals().balance)}}</td>
+            <td class="num"><b [class.neg]="totals().balance < prevTotals().balance">{{totals().balance - prevTotals().balance >= 0 ? '+' : ''}}{{money(totals().balance - prevTotals().balance)}}</b></td>
+          </tr>
+          <tr>
+            <td>Alokasi tabungan</td>
+            <td class="num">{{money(prevTotals().savingsNet)}}</td>
+            <td class="num">{{money(totals().savingsNet)}}</td>
+            <td class="num"><b [class.neg]="totals().savingsNet < prevTotals().savingsNet">{{totals().savingsNet - prevTotals().savingsNet >= 0 ? '+' : ''}}{{money(totals().savingsNet - prevTotals().savingsNet)}}</b></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </article>
+</div>

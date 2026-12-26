@@ -1,0 +1,46 @@
+<div class="page-intro">
+  <div><h2>Asisten AI</h2><p>Analisis keuangan berbasis ringkasan data yang Anda setujui untuk dikirim.</p></div>
+</div>
+
+<div class="offline-box" *ngIf="!ui.online()">
+  <svg class="ic"><use href="#i-offline"/></svg>
+  <span>Anda sedang offline. Asisten AI membutuhkan koneksi internet — seluruh fitur keuangan lainnya tetap berfungsi normal.</span>
+</div>
+
+<div class="privacy-card" *ngIf="!settings.aiConsent" style="margin-top:16px">
+  <svg class="ic privacy-icon"><use href="#i-shield"/></svg>
+  <div>
+    <h3 style="margin:0 0 6px;font-family:var(--font-display);font-size:17px">Persetujuan penggunaan data</h3>
+    <p style="margin:0 0 14px;font-size:13px;color:var(--muted);line-height:1.65">
+      Untuk menjawab pertanyaan, ringkasan transaksi, target tabungan, dan anggaran akan dikirim ke layanan Gemini
+      melalui server Monetra. Seluruh angka dihitung oleh Monetra di perangkat Anda; kunci API tetap berada di server.
+      Hindari menuliskan informasi rahasia pada catatan transaksi.
+    </p>
+    <button class="btn btn-primary" (click)="consentAI(true)">Setuju dan Aktifkan</button>
+  </div>
+</div>
+
+<div class="ai-chat panel" *ngIf="settings.aiConsent" style="margin-top:16px">
+  <div class="chat-head">
+    <div><b>Monetra AI</b><small>Dijawab oleh Gemini, berdasarkan ringkasan data Anda</small></div>
+    <span class="status-pill ok">Persetujuan aktif</span>
+  </div>
+  <div class="suggestions">
+    <button (click)="aiQuestion = 'Analisis pengeluaran bulan ini dan kategori terbesarku.'">Analisis pengeluaran</button>
+    <button (click)="aiQuestion = 'Evaluasi progres target tabunganku.'">Evaluasi tabungan</button>
+    <button (click)="aiQuestion = 'Buatkan ringkasan kondisi keuanganku.'">Ringkasan keuangan</button>
+    <button (click)="aiQuestion = 'Tips mengurangi pengeluaran pada kategori terbesarku.'">Tips hemat</button>
+  </div>
+  <label class="field-label" style="margin-top:4px" for="ai-q">Pertanyaan</label>
+  <textarea id="ai-q" class="input" rows="3" [(ngModel)]="aiQuestion" placeholder="Contoh: bagaimana mengatur pengeluaran bulan ini?"></textarea>
+  <button class="btn btn-primary" [disabled]="aiLoading()" (click)="askGemini()">
+    <svg class="ic"><use href="#i-send"/></svg>{{aiLoading() ? 'Memproses…' : 'Kirim Pertanyaan'}}
+  </button>
+  <div class="error-box" *ngIf="aiError()">{{aiError()}}</div>
+  <div class="ai-answer" *ngIf="aiAnswer()">
+    <div class="ai-answer-head"><span class="ai-spark"><svg class="ic"><use href="#i-spark"/></svg></span><span>Jawaban Monetra AI</span></div>
+    <div class="ai-md" [innerHTML]="aiHtml()"></div>
+  </div>
+  <p class="fine-print">AI dapat keliru. Angka keuangan dihitung oleh Monetra; gunakan AI untuk memahami data, bukan sebagai nasihat keuangan profesional.</p>
+  <button class="text-btn revoke" (click)="consentAI(false)">Cabut persetujuan</button>
+</div>
