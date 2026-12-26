@@ -68,7 +68,7 @@ hanya di GitHub Secrets.
 1. Unduh artifact `Monetra-v*-debug.apk` (atau `-release.apk`) dari tab Actions.
 2. Salin ke HP, buka file → izinkan "instal dari sumber tidak dikenal".
 3. Buka aplikasi **Monetra** — seluruh fitur keuangan langsung bisa dipakai
-tanpa internet.
+   tanpa internet.
 
 ## Identitas & konfigurasi Android
 
